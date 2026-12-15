@@ -1,0 +1,4 @@
+# Interactive shell for ./dev.sh android-shell: loads the Craft environment.
+[ -f ~/.bashrc ] && source ~/.bashrc
+source /home/user/CraftRoot/craft/craftenv.sh
+echo "Craft environment loaded. Useful: craft --search <name>, cs/cb <package>."

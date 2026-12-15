@@ -1,0 +1,43 @@
+#pragma once
+
+#include "core/Library.h"
+#include "core/Track.h"
+
+#include <QAbstractListModel>
+#include <QtQmlIntegration>
+
+//! A list of tracks for QML. Knows the Library only to answer the `favorite` role.
+class TrackListModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by App")
+    Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+
+public:
+    enum Role {
+        VideoIdRole = Qt::UserRole + 1,
+        TitleRole,
+        ArtistsRole,
+        AlbumRole,
+        DurationRole,
+        ThumbnailRole,
+        FavoriteRole,
+    };
+
+    explicit TrackListModel(DarkMusic::Library *library, QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    void setTracks(DarkMusic::TrackList tracks);
+    const DarkMusic::Track *trackAt(int row) const;
+
+Q_SIGNALS:
+    void countChanged();
+
+private:
+    DarkMusic::Library *m_library;
+    DarkMusic::TrackList m_tracks;
+};

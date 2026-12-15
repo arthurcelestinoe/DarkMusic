@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.darkmusic
+import DarkMusic
 
 Kirigami.ScrollablePage {
     id: page
@@ -15,8 +15,17 @@ Kirigami.ScrollablePage {
             id: searchField
             placeholderText: i18n("Songs, artists…")
             autoAccept: false
-            focus: true
-            onAccepted: App.search.search(text)
+            // No auto-focus on phones: it pops the keyboard and makes Qt probe the
+            // clipboard, which Android reports to the user as a paste.
+            focus: !Kirigami.Settings.isMobile
+            onAccepted: {
+                App.search.search(text);
+                if (Kirigami.Settings.isMobile) {
+                    // Put the results on screen instead of the keyboard.
+                    focus = false;
+                    Qt.inputMethod.hide();
+                }
+            }
         }
     }
 
@@ -24,53 +33,8 @@ Kirigami.ScrollablePage {
         id: list
         model: App.search
 
-        delegate: Controls.ItemDelegate {
-            id: delegate
-
-            required property int index
-            required property string title
-            required property string artists
-            required property string album
-            required property int duration
-            required property url thumbnail
-
-            width: ListView.view.width
-            onClicked: App.playSearchResult(index)
-
-            contentItem: RowLayout {
-                spacing: Kirigami.Units.largeSpacing
-
-                Image {
-                    source: delegate.thumbnail
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.large
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.large
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-
-                    Controls.Label {
-                        text: delegate.title
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                    }
-                    Controls.Label {
-                        text: delegate.album ? delegate.artists + " · " + delegate.album : delegate.artists
-                        elide: Text.ElideRight
-                        opacity: 0.7
-                        Layout.fillWidth: true
-                    }
-                }
-
-                Controls.Label {
-                    text: Math.floor(delegate.duration / 60) + ":" + String(delegate.duration % 60).padStart(2, "0")
-                    opacity: 0.7
-                    visible: delegate.duration > 0
-                }
-            }
+        delegate: TrackDelegate {
+            listModel: App.search
         }
 
         Controls.BusyIndicator {

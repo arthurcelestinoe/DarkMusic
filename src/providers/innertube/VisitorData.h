@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Error.h"
+#include "core/KeyValueStore.h"
 
 #include <QByteArray>
 #include <QFuture>
@@ -16,11 +17,12 @@ Result<QString> parseSwJsData(const QByteArray &body);
 
 //! Fetches the anonymous visitor id once and shares it between requests.
 //! Without it, clients such as VISIONOS get "Sign in to confirm you're not a bot".
+//! With a KeyValueStore it is kept across runs for 30 days, like YouTube's own cookie.
 class VisitorData : public QObject
 {
     Q_OBJECT
 public:
-    explicit VisitorData(QNetworkAccessManager *network, QObject *parent = nullptr);
+    explicit VisitorData(QNetworkAccessManager *network, KeyValueStore *store = nullptr, QObject *parent = nullptr);
 
     //! Resolves to the token, or to an empty string if it cannot be fetched
     //! (callers then go on without it).
@@ -31,6 +33,7 @@ public:
 
 private:
     QNetworkAccessManager *m_network;
+    KeyValueStore *m_store;
     QFuture<QString> m_pending;
     QString m_value;
 };

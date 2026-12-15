@@ -1,0 +1,131 @@
+#include "Database.h"
+
+#include <QDir>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QStandardPaths>
+#include <QUuid>
+
+using namespace Qt::StringLiterals;
+
+Q_LOGGING_CATEGORY(lcStorage, "darkmusic.storage")
+
+namespace DarkMusic::Storage
+{
+
+namespace
+{
+// One entry per schema version. Never edit a released step: append a new one.
+const QList<QStringList> Migrations = {
+    // 1: initial schema
+    {
+        u"CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER)"_s,
+        u"CREATE TABLE stream_cache (video_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, manifest TEXT NOT NULL)"_s,
+        u"CREATE TABLE tracks (video_id TEXT PRIMARY KEY, title TEXT NOT NULL, artists TEXT NOT NULL, album TEXT NOT NULL DEFAULT '',"
+        " duration INTEGER NOT NULL DEFAULT 0, thumbnail TEXT NOT NULL DEFAULT '')"_s,
+        u"CREATE TABLE favorites (video_id TEXT PRIMARY KEY REFERENCES tracks(video_id), added_at INTEGER NOT NULL)"_s,
+        u"CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT NOT NULL REFERENCES tracks(video_id),"
+        " played_at INTEGER NOT NULL)"_s,
+        u"CREATE INDEX history_played_at ON history(played_at DESC)"_s,
+    },
+};
+}
+
+bool exec(QSqlQuery &query)
+{
+    if (query.exec()) {
+        return true;
+    }
+    qCWarning(lcStorage) << "query failed:" << query.lastQuery() << query.lastError().text();
+    return false;
+}
+
+Database::Database(QString connectionName)
+    : m_connectionName(std::move(connectionName))
+{
+}
+
+Database::~Database()
+{
+    {
+        QSqlDatabase db = QSqlDatabase::database(m_connectionName, false);
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(m_connectionName);
+}
+
+QString Database::defaultPath()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+    return dir + u"/darkmusic.sqlite"_s;
+}
+
+Result<std::unique_ptr<Database>> Database::open(const QString &path)
+{
+    const QString name = u"darkmusic-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    std::unique_ptr<Database> database(new Database(name));
+
+    QSqlDatabase db = QSqlDatabase::addDatabase(u"QSQLITE"_s, name);
+    db.setDatabaseName(path);
+    if (!db.open()) {
+        return fail(Error::Kind::Config, u"cannot open %1: %2"_s.arg(path, db.lastError().text()));
+    }
+
+    {
+        // journal_mode returns a row: finish() it, or the open statement makes
+        // SQLite refuse every later COMMIT ("SQL statements in progress").
+        QSqlQuery pragma(db);
+        pragma.exec(u"PRAGMA foreign_keys = ON"_s);
+        pragma.exec(u"PRAGMA journal_mode = WAL"_s);
+        pragma.finish();
+    }
+
+    if (auto migrated = database->migrate(); !migrated) {
+        return std::unexpected(migrated.error());
+    }
+    return database;
+}
+
+QSqlDatabase Database::connection() const
+{
+    return QSqlDatabase::database(m_connectionName);
+}
+
+int Database::schemaVersion() const
+{
+    QSqlQuery query(connection());
+    query.exec(u"PRAGMA user_version"_s);
+    return query.next() ? query.value(0).toInt() : 0;
+}
+
+Result<void> Database::migrate()
+{
+    QSqlDatabase db = connection();
+    for (int version = schemaVersion(); version < Migrations.size(); ++version) {
+        if (!db.transaction()) {
+            return fail(Error::Kind::Config, u"migration %1: cannot begin: %2"_s.arg(version + 1).arg(db.lastError().text()));
+        }
+        {
+            QSqlQuery query(db);
+            QStringList statements = Migrations.at(version);
+            statements.append(u"PRAGMA user_version = %1"_s.arg(version + 1));
+            for (const QString &statement : std::as_const(statements)) {
+                if (!query.exec(statement)) {
+                    const QString error = query.lastError().text();
+                    query.finish();
+                    db.rollback();
+                    return fail(Error::Kind::Config, u"migration %1 failed: %2"_s.arg(version + 1).arg(error));
+                }
+            }
+        }
+        if (!db.commit()) {
+            const QString error = db.lastError().text();
+            db.rollback();
+            return fail(Error::Kind::Config, u"migration %1: commit failed: %2"_s.arg(version + 1).arg(error));
+        }
+    }
+    return {};
+}
+
+} // namespace DarkMusic::Storage

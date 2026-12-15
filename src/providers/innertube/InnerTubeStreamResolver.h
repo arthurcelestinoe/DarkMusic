@@ -20,7 +20,8 @@ class InnerTubeStreamResolver : public QObject, public StreamResolver
 {
     Q_OBJECT
 public:
-    InnerTubeStreamResolver(QNetworkAccessManager *network, QList<ClientProfile> profiles, QObject *parent = nullptr);
+    //! `store`, if given, keeps the visitorData token across runs.
+    InnerTubeStreamResolver(QNetworkAccessManager *network, QList<ClientProfile> profiles, KeyValueStore *store = nullptr, QObject *parent = nullptr);
 
     QFuture<Result<StreamManifest>> resolve(const QString &videoId) override;
 

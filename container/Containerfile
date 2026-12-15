@@ -9,6 +9,7 @@ RUN pacman -Syu --noconfirm --needed \
         qt6-wayland qt6-svg qt6-tools \
         kirigami kirigami-addons ki18n kcoreaddons kconfig \
         qqc2-desktop-style breeze breeze-icons \
+        qt6ct plasma-integration xdg-desktop-portal \
         noto-fonts \
     && pacman -Scc --noconfirm
 

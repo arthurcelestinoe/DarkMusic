@@ -25,10 +25,13 @@ void finish(const std::shared_ptr<QPromise<T>> &promise, T value)
 }
 }
 
-InnerTubeStreamResolver::InnerTubeStreamResolver(QNetworkAccessManager *network, QList<ClientProfile> profiles, QObject *parent)
+InnerTubeStreamResolver::InnerTubeStreamResolver(QNetworkAccessManager *network,
+                                                 QList<ClientProfile> profiles,
+                                                 KeyValueStore *store,
+                                                 QObject *parent)
     : QObject(parent)
     , m_network(network)
-    , m_visitorData(new VisitorData(network, this))
+    , m_visitorData(new VisitorData(network, store, this))
     , m_profiles(std::move(profiles))
 {
 }

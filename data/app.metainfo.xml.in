@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component type="desktop-application">
+  <id>@DARKMUSIC_APP_ID@</id>
+  <launchable type="desktop-id">@DARKMUSIC_APP_ID@.desktop</launchable>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>DarkMusic</name>
+  <summary>Stream and play music</summary>
+  <description>
+    <p>DarkMusic is a music streaming client built with Qt, KDE Frameworks and Kirigami, for Linux and Android.</p>
+    <ul>
+      <li>Search songs</li>
+      <li>Favorites and listening history kept on the device</li>
+    </ul>
+  </description>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-14"/>
+  </releases>
+</component>

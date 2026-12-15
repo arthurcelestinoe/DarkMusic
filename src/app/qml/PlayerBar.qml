@@ -2,12 +2,17 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.darkmusic
+import DarkMusic
 
 Controls.ToolBar {
     id: bar
 
     readonly property var player: App.player
+    //! Room for the system navigation bar below the controls; the bar's
+    //! background extends behind it.
+    property real systemBarHeight: 0
+
+    bottomPadding: padding + systemBarHeight
 
     function formatTime(ms) {
         const s = Math.floor(ms / 1000);
@@ -75,6 +80,10 @@ Controls.ToolBar {
                 Layout.preferredWidth: Kirigami.Units.iconSizes.medium
             }
 
+            Controls.ToolButton {
+                icon.name: App.currentIsFavorite ? "starred-symbolic" : "non-starred-symbolic"
+                onClicked: App.toggleCurrentFavorite()
+            }
             Controls.ToolButton {
                 icon.name: bar.player.state === Player.Playing ? "media-playback-pause" : "media-playback-start"
                 enabled: bar.player.state === Player.Playing || bar.player.state === Player.Paused

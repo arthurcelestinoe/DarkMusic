@@ -3,16 +3,25 @@
 
 #include "AppContext.h"
 #include "SearchModel.h"
+#include "core/CachingStreamResolver.h"
 #include "playback/Player.h"
+#include "platform/SystemTheme.h"
 #include "providers/innertube/InnerTubeStreamResolver.h"
 #include "providers/innertube/YTMusicProvider.h"
+#include "storage/Database.h"
+#include "storage/SqliteKeyValueStore.h"
+#include "storage/SqliteLibrary.h"
+#include "storage/SqliteStreamCache.h"
 
 #include <KAboutData>
+#include <KIconTheme>
 #include <KLocalizedQmlContext>
 #include <KLocalizedString>
 
 #include <QNetworkAccessManager>
 #include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QTimer>
 #include <QQuickStyle>
 
 #ifdef Q_OS_ANDROID
@@ -26,19 +35,43 @@ using Application = QApplication;
 using namespace Qt::StringLiterals;
 using namespace DarkMusic;
 
-int main(int argc, char *argv[])
+// Exported: on Android the app is a shared library and Qt looks main() up by name.
+Q_DECL_EXPORT int main(int argc, char *argv[])
 {
+    // Breeze icons as fallback when the desktop's icon theme lacks ours
+    // (or none is set, e.g. outside Plasma without qt6ct). Must precede the app.
+    KIconTheme::initTheme();
+
     Application app(argc, argv);
+#ifndef Q_OS_ANDROID
+    // Without a configured widget style Qt would draw the controls with Fusion.
+    if (qEnvironmentVariableIsEmpty("QT_STYLE_OVERRIDE") && !qEnvironmentVariable("QT_QPA_PLATFORMTHEME").contains(u"ct"_s)
+        && !qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(u"KDE"_s)) {
+        QApplication::setStyle(u"breeze"_s);
+    }
+#endif
     KLocalizedString::setApplicationDomain("darkmusic");
 
     KAboutData about(u"darkmusic"_s, i18n("DarkMusic"), u"0.1.0"_s, i18n("Music streaming client"), KAboutLicense::GPL_V3);
+    about.setDesktopFileName(QStringLiteral(DARKMUSIC_APP_ID));
     KAboutData::setApplicationData(about);
 
-#ifndef Q_OS_ANDROID
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+#ifdef Q_OS_ANDROID
+        QQuickStyle::setStyle(u"org.kde.breeze"_s);
+#else
         QQuickStyle::setStyle(u"org.kde.desktop"_s);
-    }
 #endif
+    }
+
+    auto database = Storage::Database::open(Storage::Database::defaultPath());
+    if (!database) {
+        qFatal("%s", qPrintable(database.error().message));
+    }
+    Storage::SqliteKeyValueStore settings(database->get());
+    Storage::SqliteStreamCache streamCache(database->get());
+    Storage::SqliteLibrary library(database->get());
+    streamCache.prune();
 
     QNetworkAccessManager network;
 
@@ -46,19 +79,33 @@ int main(int argc, char *argv[])
     if (!profiles) {
         qFatal("%s", qPrintable(profiles.error().message));
     }
-    InnerTube::InnerTubeStreamResolver resolver(&network, std::move(*profiles));
+    InnerTube::InnerTubeStreamResolver innerTube(&network, std::move(*profiles), &settings);
+    CachingStreamResolver resolver(&innerTube, &streamCache);
     InnerTube::YTMusicProvider provider(&network);
 
-    SearchModel search(&provider);
     Player player(&resolver);
-    AppContext context(&search, &player);
+    AppContext context(&provider, &library, &player);
     AppContext::setInstance(&context);
+
+    Platform::SystemTheme systemTheme;
+    systemTheme.apply();
 
     QQmlApplicationEngine engine;
     KLocalization::setupLocalizedContext(&engine);
-    engine.loadFromModule("org.kde.darkmusic", "Main");
+    engine.loadFromModule("DarkMusic", "Main");
     if (engine.rootObjects().isEmpty()) {
         return 1;
+    }
+
+    // Development aid: DARKMUSIC_SCREENSHOT=out.png saves the window once it has
+    // settled and quits. Works with QT_QPA_PLATFORM=offscreen.
+    if (const QString shot = qEnvironmentVariable("DARKMUSIC_SCREENSHOT"); !shot.isEmpty()) {
+        QTimer::singleShot(3000, &app, [&engine, shot] {
+            if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+                window->grabWindow().save(shot);
+            }
+            QCoreApplication::quit();
+        });
     }
     return app.exec();
 }

@@ -12,6 +12,12 @@ using namespace Qt::StringLiterals;
 
 Q_LOGGING_CATEGORY(lcVisitor, "darkmusic.innertube.visitor")
 
+namespace
+{
+const QString StoreKey = QStringLiteral("innertube.visitorData");
+constexpr qint64 LifetimeSecs = 30 * 24 * 3600;
+}
+
 namespace DarkMusic::InnerTube
 {
 
@@ -30,10 +36,14 @@ Result<QString> parseSwJsData(const QByteArray &body)
     return value;
 }
 
-VisitorData::VisitorData(QNetworkAccessManager *network, QObject *parent)
+VisitorData::VisitorData(QNetworkAccessManager *network, KeyValueStore *store, QObject *parent)
     : QObject(parent)
     , m_network(network)
+    , m_store(store)
 {
+    if (m_store) {
+        m_value = m_store->value(StoreKey).value_or(QString());
+    }
 }
 
 QFuture<QString> VisitorData::get()
@@ -56,6 +66,9 @@ QFuture<QString> VisitorData::get()
             return QString();
         }
         m_value = *value;
+        if (m_store) {
+            m_store->setValue(StoreKey, m_value, QDateTime::currentDateTimeUtc().addSecs(LifetimeSecs));
+        }
         return m_value;
     });
     return m_pending;
@@ -64,6 +77,9 @@ QFuture<QString> VisitorData::get()
 void VisitorData::invalidate()
 {
     m_value.clear();
+    if (m_store) {
+        m_store->remove(StoreKey);
+    }
 }
 
 } // namespace DarkMusic::InnerTube

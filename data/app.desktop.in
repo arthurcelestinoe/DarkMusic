@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DarkMusic
+GenericName=Music Player
+Comment=Stream and play music
+Exec=darkmusic
+Icon=@DARKMUSIC_APP_ID@
+Terminal=false
+Categories=Qt;AudioVideo;Audio;Player;
+Keywords=music;player;stream;

@@ -26,6 +26,10 @@ Player::Player(StreamResolver *resolver, QObject *parent)
         switch (s) {
         case QMediaPlayer::PlayingState:
             setState(State::Playing);
+            if (!m_started) {
+                m_started = true;
+                Q_EMIT trackStarted(m_track);
+            }
             break;
         case QMediaPlayer::PausedState:
             setState(State::Paused);
@@ -38,19 +42,33 @@ Player::Player(StreamResolver *resolver, QObject *parent)
         }
     });
     connect(m_media, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &message) {
+        // Usually a stale or rejected URL (403): drop what the resolver
+        // remembers and try once more with fresh URLs.
+        if (!m_retried && !m_track.videoId.isEmpty()) {
+            m_resolver->invalidate(m_track.videoId);
+            load(true);
+            return;
+        }
         setState(State::Error, message);
     });
 }
 
 void Player::play(const Track &track)
 {
-    m_media->stop();
     m_track = track;
+    m_started = false;
     Q_EMIT trackChanged();
+    load(false);
+}
+
+void Player::load(bool isRetry)
+{
+    m_retried = isRetry;
+    m_media->stop();
     setState(State::Loading);
 
     const quint64 request = ++m_request;
-    m_resolver->resolve(track.videoId).then(this, [this, request](const Result<StreamManifest> &manifest) {
+    m_resolver->resolve(m_track.videoId).then(this, [this, request](const Result<StreamManifest> &manifest) {
         if (request != m_request) {
             return; // the user picked another track meanwhile
         }

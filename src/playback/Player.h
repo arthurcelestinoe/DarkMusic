@@ -41,6 +41,8 @@ public:
     float volume() const;
     void setVolume(float volume);
 
+    const Track &currentTrack() const { return m_track; }
+
     void play(const Track &track);
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void stop();
@@ -52,9 +54,12 @@ Q_SIGNALS:
     void positionChanged();
     void durationChanged();
     void volumeChanged();
+    //! Emitted once per play() when audio actually starts.
+    void trackStarted(const DarkMusic::Track &track);
 
 private:
     void setState(State state, const QString &error = {});
+    void load(bool isRetry);
 
     StreamResolver *m_resolver;
     QMediaPlayer *m_media;
@@ -63,6 +68,8 @@ private:
     State m_state = State::Idle;
     QString m_error;
     quint64 m_request = 0; //!< guards against a slow resolve finishing after a newer one
+    bool m_retried = false; //!< one fresh resolve allowed after a playback error
+    bool m_started = false;
 };
 
 } // namespace DarkMusic

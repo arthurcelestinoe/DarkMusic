@@ -4,12 +4,18 @@
 //   darkmusic-cli resolve dQw4w9WgXcQ            # fallback chain, like the app
 //   darkmusic-cli resolve dQw4w9WgXcQ --all      # test every client separately
 //   darkmusic-cli resolve dQw4w9WgXcQ --clients my-clients.json
+//   darkmusic-cli resolve dQw4w9WgXcQ --db /tmp/dm.sqlite   # with URL cache + saved visitorData
 
 #include "providers/innertube/InnerTubeStreamResolver.h"
+#include "core/CachingStreamResolver.h"
 #include "providers/innertube/YTMusicProvider.h"
+#include "storage/Database.h"
+#include "storage/SqliteKeyValueStore.h"
+#include "storage/SqliteStreamCache.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QNetworkAccessManager>
 #include <QTextStream>
 
@@ -23,6 +29,14 @@ QTextStream &out()
 {
     static QTextStream stream(stdout);
     return stream;
+}
+
+// Results that are already available (e.g. from the cache) run their
+// continuation before exec() starts, and an exit() issued then is lost.
+// Queue it so it always reaches the event loop.
+void quit(int code)
+{
+    QMetaObject::invokeMethod(qApp, [code] { qApp->exit(code); }, Qt::QueuedConnection);
 }
 
 QString codecName(AudioStream::Codec codec)
@@ -66,7 +80,7 @@ int search(InnerTube::YTMusicProvider &provider, const QString &query)
     provider.searchSongs(query).then(qApp, [](const Result<TrackList> &result) {
         if (!result) {
             out() << "error: " << result.error().message << Qt::endl;
-            qApp->exit(1);
+            quit(1);
             return;
         }
         for (const Track &t : *result) {
@@ -77,22 +91,25 @@ int search(InnerTube::YTMusicProvider &provider, const QString &query)
             out() << '\n';
         }
         out() << result->size() << " songs" << Qt::endl;
-        qApp->exit(result->isEmpty() ? 1 : 0);
+        quit(result->isEmpty() ? 1 : 0);
     });
     return qApp->exec();
 }
 
-int resolve(InnerTube::InnerTubeStreamResolver &resolver, const QString &videoId, bool verbose)
+int resolve(StreamResolver &resolver, const QString &videoId, bool verbose)
 {
-    resolver.resolve(videoId).then(qApp, [verbose](const Result<StreamManifest> &result) {
+    QElapsedTimer timer;
+    timer.start();
+    resolver.resolve(videoId).then(qApp, [verbose, timer](const Result<StreamManifest> &result) {
+        out() << "resolved in " << timer.elapsed() << " ms\n";
         if (!result) {
             out() << "error: " << result.error().message << Qt::endl;
-            qApp->exit(1);
+            quit(1);
             return;
         }
         printManifest(*result, verbose);
         out().flush();
-        qApp->exit(0);
+        quit(0);
     });
     return qApp->exec();
 }
@@ -124,7 +141,7 @@ int resolveAll(InnerTube::InnerTubeStreamResolver &resolver, const QString &vide
                   << '\n';
         }
         out().flush();
-        qApp->exit(working > 0 ? 0 : 1);
+        quit(working > 0 ? 0 : 1);
     });
     return qApp->exec();
 }
@@ -144,7 +161,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption allOption(u"all"_s, u"resolve: test every client separately"_s);
     const QCommandLineOption clientsOption(u"clients"_s, u"resolve: client profiles JSON to use"_s, u"file"_s);
     const QCommandLineOption verboseOption({u"v"_s, u"verbose"_s}, u"print stream URLs"_s);
-    parser.addOptions({allOption, clientsOption, verboseOption});
+    const QCommandLineOption dbOption(u"db"_s, u"resolve: SQLite file for the URL cache and visitorData"_s, u"file"_s);
+    parser.addOptions({allOption, clientsOption, verboseOption, dbOption});
     parser.process(app);
 
     const QStringList args = parser.positionalArguments();
@@ -167,8 +185,31 @@ int main(int argc, char *argv[])
             out() << "error: " << profiles.error().message << Qt::endl;
             return 2;
         }
-        InnerTube::InnerTubeStreamResolver resolver(&network, std::move(*profiles));
-        return parser.isSet(allOption) ? resolveAll(resolver, argument) : resolve(resolver, argument, parser.isSet(verboseOption));
+        std::unique_ptr<Storage::Database> database;
+        if (parser.isSet(dbOption)) {
+            auto opened = Storage::Database::open(parser.value(dbOption));
+            if (!opened) {
+                out() << "error: " << opened.error().message << Qt::endl;
+                return 2;
+            }
+            database = std::move(*opened);
+        }
+        std::optional<Storage::SqliteKeyValueStore> settings;
+        std::optional<Storage::SqliteStreamCache> cache;
+        if (database) {
+            settings.emplace(database.get());
+            cache.emplace(database.get());
+        }
+
+        InnerTube::InnerTubeStreamResolver innerTube(&network, std::move(*profiles), settings ? &*settings : nullptr);
+        if (parser.isSet(allOption)) {
+            return resolveAll(innerTube, argument);
+        }
+        if (cache) {
+            CachingStreamResolver cached(&innerTube, &*cache);
+            return resolve(cached, argument, parser.isSet(verboseOption));
+        }
+        return resolve(innerTube, argument, parser.isSet(verboseOption));
     }
 
     parser.showHelp(1);

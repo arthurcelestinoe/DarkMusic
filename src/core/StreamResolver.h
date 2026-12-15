@@ -16,6 +16,12 @@ public:
     virtual ~StreamResolver() = default;
 
     virtual QFuture<Result<StreamManifest>> resolve(const QString &videoId) = 0;
+
+    //! Forget anything remembered about this id (e.g. its URLs stopped working).
+    virtual void invalidate(const QString &videoId)
+    {
+        Q_UNUSED(videoId)
+    }
 };
 
 } // namespace DarkMusic
