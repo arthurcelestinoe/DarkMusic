@@ -1,0 +1,175 @@
+// darkmusic-cli: exercises the backends without the GUI.
+//
+//   darkmusic-cli search "daft punk"
+//   darkmusic-cli resolve dQw4w9WgXcQ            # fallback chain, like the app
+//   darkmusic-cli resolve dQw4w9WgXcQ --all      # test every client separately
+//   darkmusic-cli resolve dQw4w9WgXcQ --clients my-clients.json
+
+#include "providers/innertube/InnerTubeStreamResolver.h"
+#include "providers/innertube/YTMusicProvider.h"
+
+#include <QCommandLineParser>
+#include <QCoreApplication>
+#include <QNetworkAccessManager>
+#include <QTextStream>
+
+using namespace Qt::StringLiterals;
+using namespace DarkMusic;
+
+namespace
+{
+
+QTextStream &out()
+{
+    static QTextStream stream(stdout);
+    return stream;
+}
+
+QString codecName(AudioStream::Codec codec)
+{
+    switch (codec) {
+    case AudioStream::Codec::Opus:
+        return u"opus"_s;
+    case AudioStream::Codec::Aac:
+        return u"aac"_s;
+    case AudioStream::Codec::Other:
+        break;
+    }
+    return u"?"_s;
+}
+
+QString formatDuration(int seconds)
+{
+    return u"%1:%2"_s.arg(seconds / 60).arg(seconds % 60, 2, 10, u'0');
+}
+
+void printManifest(const StreamManifest &manifest, bool verbose)
+{
+    out() << "client " << manifest.source << ", expires " << manifest.expiresAt.toLocalTime().toString(Qt::ISODate) << '\n';
+    for (const AudioStream &s : manifest.audio) {
+        out() << u"  itag %1  %2  %3 kbps  %4 KiB"_s.arg(s.itag, 3)
+                     .arg(codecName(s.codec), -4)
+                     .arg(s.bitrate / 1000, 4)
+                     .arg(s.contentLength / 1024, 6)
+              << '\n';
+    }
+    if (const auto best = manifest.pick(StreamManifest::Quality::High)) {
+        out() << "best: itag " << best->itag << '\n';
+        if (verbose) {
+            out() << best->url.toString() << '\n';
+        }
+    }
+}
+
+int search(InnerTube::YTMusicProvider &provider, const QString &query)
+{
+    provider.searchSongs(query).then(qApp, [](const Result<TrackList> &result) {
+        if (!result) {
+            out() << "error: " << result.error().message << Qt::endl;
+            qApp->exit(1);
+            return;
+        }
+        for (const Track &t : *result) {
+            out() << t.videoId << "  " << formatDuration(t.durationSeconds).rightJustified(5) << "  " << t.title << " — " << t.artists.join(u", "_s);
+            if (!t.album.isEmpty()) {
+                out() << "  [" << t.album << ']';
+            }
+            out() << '\n';
+        }
+        out() << result->size() << " songs" << Qt::endl;
+        qApp->exit(result->isEmpty() ? 1 : 0);
+    });
+    return qApp->exec();
+}
+
+int resolve(InnerTube::InnerTubeStreamResolver &resolver, const QString &videoId, bool verbose)
+{
+    resolver.resolve(videoId).then(qApp, [verbose](const Result<StreamManifest> &result) {
+        if (!result) {
+            out() << "error: " << result.error().message << Qt::endl;
+            qApp->exit(1);
+            return;
+        }
+        printManifest(*result, verbose);
+        out().flush();
+        qApp->exit(0);
+    });
+    return qApp->exec();
+}
+
+// Tries every profile on its own (disabled ones too): tells which clients work today.
+int resolveAll(InnerTube::InnerTubeStreamResolver &resolver, const QString &videoId)
+{
+    QList<QFuture<Result<StreamManifest>>> futures;
+    for (const auto &profile : resolver.profiles()) {
+        futures.append(resolver.resolveWith(videoId, profile));
+    }
+
+    QtFuture::whenAll(futures.begin(), futures.end()).then(qApp, [&resolver](const QList<QFuture<Result<StreamManifest>>> &done) {
+        int working = 0;
+        for (qsizetype i = 0; i < done.size(); ++i) {
+            const auto &profile = resolver.profiles().at(i);
+            const Result<StreamManifest> result = done.at(i).result();
+            QString itags;
+            if (result) {
+                ++working;
+                for (const auto &s : result->audio) {
+                    itags += QString::number(s.itag) + u' ';
+                }
+            }
+            out() << u"%1 %2 %3  %4"_s.arg(result ? u"OK  "_s : u"FAIL"_s)
+                         .arg(profile.id, -14)
+                         .arg(profile.enabled ? u"     "_s : u"(off)"_s)
+                         .arg(result ? u"itags "_s + itags.trimmed() : result.error().message)
+                  << '\n';
+        }
+        out().flush();
+        qApp->exit(working > 0 ? 0 : 1);
+    });
+    return qApp->exec();
+}
+
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    QCoreApplication::setApplicationName(u"darkmusic-cli"_s);
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(u"DarkMusic backend diagnostics"_s);
+    parser.addHelpOption();
+    parser.addPositionalArgument(u"command"_s, u"search <query> | resolve <videoId>"_s);
+    parser.addPositionalArgument(u"argument"_s, u"query or video id"_s);
+    const QCommandLineOption allOption(u"all"_s, u"resolve: test every client separately"_s);
+    const QCommandLineOption clientsOption(u"clients"_s, u"resolve: client profiles JSON to use"_s, u"file"_s);
+    const QCommandLineOption verboseOption({u"v"_s, u"verbose"_s}, u"print stream URLs"_s);
+    parser.addOptions({allOption, clientsOption, verboseOption});
+    parser.process(app);
+
+    const QStringList args = parser.positionalArguments();
+    if (args.size() < 2) {
+        parser.showHelp(1);
+    }
+    const QString command = args.at(0);
+    const QString argument = args.mid(1).join(u' ');
+
+    QNetworkAccessManager network;
+
+    if (command == u"search"_s) {
+        InnerTube::YTMusicProvider provider(&network);
+        return search(provider, argument);
+    }
+
+    if (command == u"resolve"_s) {
+        auto profiles = InnerTube::loadClientProfiles(parser.value(clientsOption));
+        if (!profiles) {
+            out() << "error: " << profiles.error().message << Qt::endl;
+            return 2;
+        }
+        InnerTube::InnerTubeStreamResolver resolver(&network, std::move(*profiles));
+        return parser.isSet(allOption) ? resolveAll(resolver, argument) : resolve(resolver, argument, parser.isSet(verboseOption));
+    }
+
+    parser.showHelp(1);
+}

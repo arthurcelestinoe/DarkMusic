@@ -1,0 +1,4 @@
+add_executable(darkmusic-cli main.cpp)
+target_link_libraries(darkmusic-cli PRIVATE darkmusic_innertube)
+set_target_properties(darkmusic-cli PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+install(TARGETS darkmusic-cli DESTINATION ${KDE_INSTALL_BINDIR})

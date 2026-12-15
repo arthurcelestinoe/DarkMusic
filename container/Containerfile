@@ -1,0 +1,16 @@
+# Development image for DarkMusic: Qt 6 + KDE Frameworks 6 + Kirigami.
+# Build/run it through ./dev.sh, not by hand.
+FROM docker.io/library/archlinux:base-devel
+
+RUN pacman -Syu --noconfirm --needed \
+        cmake ninja gcc clang gdb git curl python \
+        extra-cmake-modules \
+        qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg \
+        qt6-wayland qt6-svg qt6-tools \
+        kirigami kirigami-addons ki18n kcoreaddons kconfig \
+        qqc2-desktop-style breeze breeze-icons \
+        noto-fonts \
+    && pacman -Scc --noconfirm
+
+ENV QT_QPA_PLATFORM=wayland;xcb \
+    QT_QUICK_CONTROLS_STYLE=org.kde.desktop

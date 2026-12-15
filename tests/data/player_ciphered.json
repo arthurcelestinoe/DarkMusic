@@ -1,0 +1,14 @@
+{
+  "playabilityStatus": {
+    "status": "OK"
+  },
+  "streamingData": {
+    "adaptiveFormats": [
+      {
+        "itag": 251,
+        "mimeType": "audio/webm",
+        "signatureCipher": "s=1"
+      }
+    ]
+  }
+}

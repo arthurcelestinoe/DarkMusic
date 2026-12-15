@@ -1,0 +1,61 @@
+{
+    "_comment": "InnerTube /player clients, tried in order until one returns playable audio. Edit this (or point DARKMUSIC_CLIENTS / --clients at a copy) when YouTube breaks one. Values follow NPP-exe/Harmony-Music (packages/youtube_explode_dart/lib/src/videos/youtube_api_client.dart).",
+    "version": 1,
+    "clients": [
+        {
+            "id": "visionos",
+            "enabled": true,
+            "url": "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            "client": {
+                "clientName": "VISIONOS",
+                "clientVersion": "1.02",
+                "deviceMake": "Apple",
+                "deviceModel": "RealityDevice17,1",
+                "osName": "visionOS",
+                "osVersion": "26.5.23O471"
+            }
+        },
+        {
+            "id": "ios",
+            "enabled": true,
+            "url": "https://www.youtube.com/youtubei/v1/player?key=AIzaSyB-63vPrdThhKuerbB2N_l7Kwwcxj6yUAc&prettyPrint=false",
+            "userAgent": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            "client": {
+                "clientName": "IOS",
+                "clientVersion": "20.10.4",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "platform": "MOBILE",
+                "osName": "IOS",
+                "osVersion": "18.1.0.22B83"
+            }
+        },
+        {
+            "id": "android_vr",
+            "enabled": true,
+            "url": "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            "userAgent": "com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            "client": {
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.56.21",
+                "deviceModel": "Quest 3",
+                "osName": "Android",
+                "osVersion": "12",
+                "androidSdkVersion": "32"
+            }
+        },
+        {
+            "id": "android_music",
+            "enabled": false,
+            "_comment": "No playabilityStatus in December 2026 tests.",
+            "url": "https://music.youtube.com/youtubei/v1/player?key=AIzaSyAOghZGza2MQSZkY_zfZ370N-PUdXEo8AI&prettyPrint=false",
+            "userAgent": "com.google.android.youtube/19.29.1  (Linux; U; Android 11) gzip",
+            "client": {
+                "clientName": "ANDROID_MUSIC",
+                "clientVersion": "2.16.032",
+                "androidSdkVersion": 31
+            }
+        }
+    ]
+}

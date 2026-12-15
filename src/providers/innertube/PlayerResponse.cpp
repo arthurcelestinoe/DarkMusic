@@ -1,0 +1,82 @@
+#include "PlayerResponse.h"
+
+#include "JsonPath.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+
+namespace DarkMusic::InnerTube
+{
+
+static AudioStream::Codec codecOf(const QString &mimeType)
+{
+    if (mimeType.contains(u"opus"_s)) {
+        return AudioStream::Codec::Opus;
+    }
+    if (mimeType.contains(u"mp4a"_s)) {
+        return AudioStream::Codec::Aac;
+    }
+    return AudioStream::Codec::Other;
+}
+
+Result<StreamManifest> parsePlayerResponse(const QByteArray &json, const QString &source)
+{
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(json, &error);
+    if (!doc.isObject()) {
+        return fail(Error::Kind::Parse, u"invalid player response: "_s + error.errorString());
+    }
+    const QJsonValue root = doc.object();
+
+    const QString status = at(root, u"playabilityStatus.status").toString();
+    if (status != u"OK"_s) {
+        const QString reason = at(root, u"playabilityStatus.reason").toString();
+        return fail(Error::Kind::Unplayable,
+                    status.isEmpty() ? u"no playabilityStatus in response"_s : (reason.isEmpty() ? status : status + u": "_s + reason));
+    }
+
+    StreamManifest manifest;
+    manifest.videoId = at(root, u"videoDetails.videoId").toString();
+    manifest.source = source;
+    const double loudness = at(root, u"playerConfig.audioConfig.loudnessDb").toDouble();
+
+    int ciphered = 0;
+    for (const QJsonValue &format : at(root, u"streamingData.adaptiveFormats").toArray()) {
+        const QString mimeType = format[u"mimeType"_s].toString();
+        if (!mimeType.startsWith(u"audio/"_s)) {
+            continue;
+        }
+        const QString url = format[u"url"_s].toString();
+        if (url.isEmpty()) {
+            ciphered += format[u"signatureCipher"_s].isString() ? 1 : 0;
+            continue;
+        }
+
+        AudioStream stream;
+        stream.itag = format[u"itag"_s].toInt();
+        stream.mimeType = mimeType;
+        stream.codec = codecOf(mimeType);
+        stream.bitrate = format[u"bitrate"_s].toInt();
+        stream.contentLength = format[u"contentLength"_s].toString().toLongLong();
+        stream.loudnessDb = loudness;
+        stream.url = QUrl(url);
+        manifest.audio.append(std::move(stream));
+    }
+
+    if (manifest.audio.isEmpty()) {
+        return fail(Error::Kind::NoStreams,
+                    ciphered > 0 ? u"%1 audio streams need signature deciphering (not supported yet)"_s.arg(ciphered)
+                                 : u"no audio streams in response"_s);
+    }
+
+    std::ranges::sort(manifest.audio, {}, &AudioStream::bitrate);
+    manifest.expiresAt = expiryFromUrl(manifest.audio.first().url);
+    return manifest;
+}
+
+} // namespace DarkMusic::InnerTube

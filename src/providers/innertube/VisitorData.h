@@ -1,0 +1,38 @@
+#pragma once
+
+#include "core/Error.h"
+
+#include <QByteArray>
+#include <QFuture>
+#include <QObject>
+
+class QNetworkAccessManager;
+
+namespace DarkMusic::InnerTube
+{
+
+//! Extracts the visitorData token from https://www.youtube.com/sw.js_data.
+Result<QString> parseSwJsData(const QByteArray &body);
+
+//! Fetches the anonymous visitor id once and shares it between requests.
+//! Without it, clients such as VISIONOS get "Sign in to confirm you're not a bot".
+class VisitorData : public QObject
+{
+    Q_OBJECT
+public:
+    explicit VisitorData(QNetworkAccessManager *network, QObject *parent = nullptr);
+
+    //! Resolves to the token, or to an empty string if it cannot be fetched
+    //! (callers then go on without it).
+    QFuture<QString> get();
+
+    //! Drops the cached token, e.g. after the service stops accepting it.
+    void invalidate();
+
+private:
+    QNetworkAccessManager *m_network;
+    QFuture<QString> m_pending;
+    QString m_value;
+};
+
+} // namespace DarkMusic::InnerTube

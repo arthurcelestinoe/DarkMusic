@@ -1,0 +1,21 @@
+#pragma once
+
+#include "Error.h"
+#include "StreamManifest.h"
+
+#include <QFuture>
+
+namespace DarkMusic
+{
+
+//! Turns a track id into playable audio URLs. Implementations can be
+//! InnerTube, a local cache, a Piped/Invidious instance, a file system...
+class StreamResolver
+{
+public:
+    virtual ~StreamResolver() = default;
+
+    virtual QFuture<Result<StreamManifest>> resolve(const QString &videoId) = 0;
+};
+
+} // namespace DarkMusic
