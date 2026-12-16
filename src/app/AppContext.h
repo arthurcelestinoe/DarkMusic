@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PlaylistManager.h"
 #include "SearchModel.h"
 #include "TrackListModel.h"
 #include "core/Library.h"
@@ -32,6 +33,7 @@ class AppContext : public QObject
     Q_PROPERTY(TrackListModel *favorites READ favorites CONSTANT)
     Q_PROPERTY(TrackListModel *history READ history CONSTANT)
     Q_PROPERTY(TrackListModel *mostPlayed READ mostPlayed CONSTANT)
+    Q_PROPERTY(PlaylistManager *playlists READ playlists CONSTANT)
     Q_PROPERTY(DarkMusic::Player *player READ player CONSTANT)
     Q_PROPERTY(bool currentIsFavorite READ currentIsFavorite NOTIFY currentIsFavoriteChanged)
     Q_PROPERTY(bool hasNext READ hasNext NOTIFY queueChanged)
@@ -48,6 +50,7 @@ public:
     TrackListModel *favorites() const { return m_favorites; }
     TrackListModel *history() const { return m_history; }
     TrackListModel *mostPlayed() const { return m_mostPlayed; }
+    PlaylistManager *playlists() const { return m_playlists; }
     DarkMusic::Player *player() const { return m_player; }
     bool currentIsFavorite() const;
     bool hasNext() const { return m_queue.hasNext(); }
@@ -64,6 +67,7 @@ public:
 
     Q_INVOKABLE void toggleFavorite(TrackListModel *model, int row);
     Q_INVOKABLE void toggleCurrentFavorite();
+    Q_INVOKABLE void choosePlaylistForCurrent();
     //! Puts back the last favourite removed, where it was.
     Q_INVOKABLE void undoRemoveFavorite();
 
@@ -84,6 +88,7 @@ private:
     TrackListModel *m_favorites;
     TrackListModel *m_history;
     TrackListModel *m_mostPlayed;
+    PlaylistManager *m_playlists;
     DarkMusic::PlayQueue m_queue;
     struct Removed {
         DarkMusic::Track track;

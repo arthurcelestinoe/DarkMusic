@@ -8,6 +8,7 @@ import DarkMusic
 Kirigami.ScrollablePage {
     id: page
 
+    signal favoritesRequested()
     signal artistsRequested()
     signal albumsRequested()
     signal playlistsRequested()
@@ -19,10 +20,17 @@ Kirigami.ScrollablePage {
     ColumnLayout {
         spacing: Kirigami.Units.gridUnit
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: Kirigami.Units.largeSpacing
+            columns: page.width < Kirigami.Units.gridUnit * 24 ? 2 : 4
+            rowSpacing: Kirigami.Units.largeSpacing
+            columnSpacing: Kirigami.Units.largeSpacing
 
+            LibraryTile {
+                iconName: "starred-symbolic"
+                label: i18n("Favorites")
+                onClicked: page.favoritesRequested()
+            }
             LibraryTile {
                 iconName: "view-media-artist"
                 label: i18n("Artists")

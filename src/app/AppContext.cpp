@@ -16,6 +16,7 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     , m_favorites(new TrackListModel(library, this))
     , m_history(new TrackListModel(library, this))
     , m_mostPlayed(new TrackListModel(library, this))
+    , m_playlists(new PlaylistManager(library, this))
 {
     const auto refreshFavorites = [this] {
         m_favorites->setTracks(m_library->favorites());
@@ -131,6 +132,11 @@ void AppContext::toggleCurrentFavorite()
 {
     const Track track = m_player->currentTrack();
     setFavorite(track, !m_library->isFavorite(track.videoId));
+}
+
+void AppContext::choosePlaylistForCurrent()
+{
+    m_playlists->choosePlaylistFor(m_player->currentTrack());
 }
 
 void AppContext::undoRemoveFavorite()

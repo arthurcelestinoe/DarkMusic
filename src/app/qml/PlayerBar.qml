@@ -85,6 +85,13 @@ Controls.ToolBar {
                 onClicked: App.toggleCurrentFavorite()
             }
             Controls.ToolButton {
+                icon.name: "media-playlist-append"
+                onClicked: App.choosePlaylistForCurrent()
+                Controls.ToolTip.text: i18n("Add to playlist…")
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+            Controls.ToolButton {
                 icon.name: "media-skip-backward"
                 onClicked: App.previous()
                 Controls.ToolTip.text: i18n("Previous")

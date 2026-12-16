@@ -1,7 +1,7 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 
-// Favourite artists, albums or playlists. Nothing can be favourited there yet,
+// Favourite artists or albums. Nothing can be favourited there yet,
 // so for now this is only the empty state.
 Kirigami.ScrollablePage {
     id: page

@@ -22,10 +22,26 @@ Kirigami.ApplicationWindow {
         pageStack.push(page);
     }
 
-    // Opens a page on top of the library, so that "back" returns there.
+    // Opens a page on top of the library, so that "back" returns there, also
+    // when it comes from a drawer shortcut.
     function openFromLibrary(page) {
-        pageStack.pop(libraryPage);
+        if (pageStack.currentItem === page) {
+            return;
+        }
+        if (pageStack.depth > 0 && pageStack.get(0) === libraryPage) {
+            pageStack.pop(libraryPage);
+        } else {
+            showPage(libraryPage);
+        }
         pageStack.push(page);
+    }
+
+    function openPlaylist(id) {
+        App.playlists.open(id);
+        if (pageStack.currentItem !== playlistPage) {
+            pageStack.pop(playlistsPage);
+            pageStack.push(playlistPage);
+        }
     }
 
     Component.onCompleted: showPage(searchPage)
@@ -34,6 +50,67 @@ Kirigami.ApplicationWindow {
         target: App
         function onFavoriteRemoved(title) {
             root.showPassiveNotification(i18n("Removed “%1” from favorites", title), "long", i18n("Undo"), () => App.undoRemoveFavorite());
+        }
+    }
+
+    Connections {
+        target: App.playlists
+        function onChoiceRequested() {
+            addToPlaylistDialog.open();
+        }
+        function onTrackAdded(title, playlist) {
+            root.showPassiveNotification(i18n("Added “%1” to %2", title, playlist));
+        }
+        function onTrackAlreadyThere(title, playlist) {
+            root.showPassiveNotification(i18n("“%1” is already in %2", title, playlist));
+        }
+        function onTrackRemoved(title, playlist) {
+            root.showPassiveNotification(i18n("Removed “%1” from %2", title, playlist), "long", i18n("Undo"), () => App.playlists.undoRemoveTrack());
+        }
+        function onFailed() {
+            root.showPassiveNotification(i18n("The playlist could not be changed"));
+        }
+    }
+
+    AddToPlaylistDialog {
+        id: addToPlaylistDialog
+        onNewPlaylistRequested: newPlaylistForTrackDialog.ask("")
+    }
+
+    PlaylistNameDialog {
+        id: newPlaylistForTrackDialog
+        title: i18n("New playlist")
+        acceptText: i18n("Create and add")
+        onNameAccepted: name => App.playlists.createWithChosen(name)
+    }
+
+    PlaylistNameDialog {
+        id: newPlaylistDialog
+        title: i18n("New playlist")
+        acceptText: i18n("Create")
+        onNameAccepted: name => App.playlists.create(name)
+    }
+
+    PlaylistNameDialog {
+        id: renamePlaylistDialog
+        title: i18n("Rename playlist")
+        acceptText: i18n("Rename")
+        onNameAccepted: name => App.playlists.renameOpen(name)
+    }
+
+    Kirigami.PromptDialog {
+        id: deletePlaylistDialog
+        title: i18n("Delete playlist?")
+        subtitle: i18n("“%1” will be deleted. This cannot be undone.", App.playlists.openName)
+        standardButtons: Kirigami.Dialog.Cancel
+        customFooterActions: Kirigami.Action {
+            text: i18n("Delete")
+            icon.name: "edit-delete"
+            onTriggered: {
+                deletePlaylistDialog.close();
+                root.pageStack.pop(playlistsPage);
+                App.playlists.deleteOpen();
+            }
         }
     }
 
@@ -58,12 +135,12 @@ Kirigami.ApplicationWindow {
             Kirigami.Action {
                 text: i18n("Favorites")
                 icon.name: "starred-symbolic"
-                onTriggered: root.showPage(favoritesPage)
+                onTriggered: root.openFromLibrary(favoritesPage)
             },
             Kirigami.Action {
-                text: i18n("History")
+                text: i18n("Recently played")
                 icon.name: "view-history-symbolic"
-                onTriggered: root.showPage(historyPage)
+                onTriggered: root.openFromLibrary(historyPage)
             }
         ]
     }
@@ -88,7 +165,7 @@ Kirigami.ApplicationWindow {
 
         TrackListPage {
             id: historyPage
-            title: i18n("History")
+            title: i18n("Recently played")
             tracks: App.history
             emptyIcon: "view-history-symbolic"
             emptyText: i18n("Nothing played yet")
@@ -96,6 +173,7 @@ Kirigami.ApplicationWindow {
 
         LibraryPage {
             id: libraryPage
+            onFavoritesRequested: root.openFromLibrary(favoritesPage)
             onArtistsRequested: root.openFromLibrary(artistsPage)
             onAlbumsRequested: root.openFromLibrary(albumsPage)
             onPlaylistsRequested: root.openFromLibrary(playlistsPage)
@@ -125,11 +203,32 @@ Kirigami.ApplicationWindow {
             emptyText: i18n("No favorite albums yet")
         }
 
-        CollectionPage {
+        PlaylistsPage {
             id: playlistsPage
-            title: i18n("Playlists")
-            emptyIcon: "view-media-playlist"
-            emptyText: i18n("No favorite playlists yet")
+            onPlaylistRequested: id => root.openPlaylist(id)
+            onNewPlaylistRequested: newPlaylistDialog.ask("")
+        }
+
+        TrackListPage {
+            id: playlistPage
+            title: App.playlists.openName
+            tracks: App.playlists.openTracks
+            emptyText: i18n("This playlist is empty")
+            removable: true
+            onRemoveRequested: row => App.playlists.removeTrack(row)
+
+            actions: [
+                Kirigami.Action {
+                    text: i18n("Rename")
+                    icon.name: "edit-rename"
+                    onTriggered: renamePlaylistDialog.ask(App.playlists.openName)
+                },
+                Kirigami.Action {
+                    text: i18n("Delete")
+                    icon.name: "edit-delete"
+                    onTriggered: deletePlaylistDialog.open()
+                }
+            ]
         }
     }
 

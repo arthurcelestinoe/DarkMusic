@@ -71,6 +71,8 @@ podman run --rm --userns=keep-id --security-opt label=disable --device /dev/bus/
   `adb shell am start -n io.github.arthurcelestinoe.DarkMusic/org.qtproject.qt.android.bindings.QtActivity`.
 - Drive it with `adb shell input tap/text/keyevent`, and look with
   `adb exec-out screencap -p > shot.png` and `adb logcat`.
+- The first `input tap` after adb reconnects (every new container) tends to
+  get lost. Send a harmless one first.
 - Leave the device as you found it, e.g. restore `cmd uimode night` and stop
   playback.
 
@@ -144,6 +146,9 @@ src/cli/         Command-line tool for the backend.
 - **Pages deleted by PageRow:** Kirigami deletes a page without a visual parent
   once it leaves the stack, even if a property still refers to it. Declare
   long-lived pages inside `pageStore` in `Main.qml`.
+- **Ids shadowed inside `Menu`:** a delegate with `id: delegate` is not
+  reachable from a `Menu` in it, because `Menu.delegate` wins and everything
+  reads as `undefined`, without a warning.
 - **Qt Multimedia end of track:** the Android backend reports the end of a
   track as `StoppedState` *before* `EndOfMedia`. `Player` defers its Idle
   decision accordingly.

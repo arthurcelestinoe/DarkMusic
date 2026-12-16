@@ -5,12 +5,17 @@ import org.kde.kirigami as Kirigami
 import DarkMusic
 
 // A page that lists a TrackListModel (favourites, history...), with actions to
-// play it all.
+// play it all. Pages built on it may add actions of their own.
 Kirigami.ScrollablePage {
     id: page
 
     required property TrackListModel tracks
     property string emptyText
+    //! Rows offer to be taken off the list; the page asks with removeRequested().
+    property bool removable: false
+
+    signal removeRequested(int row)
+
     property string emptyIcon: "media-playlist-append"
 
     function formatTotal(seconds) {
@@ -43,7 +48,7 @@ Kirigami.ScrollablePage {
         header: Controls.Label {
             width: ListView.view.width
             visible: page.tracks.count > 0
-            height: visible ? implicitHeight : 0
+            height: page.tracks.count > 0 ? implicitHeight : 0
             padding: Kirigami.Units.largeSpacing
             opacity: 0.7
             text: page.tracks.totalDuration > 0
@@ -53,6 +58,8 @@ Kirigami.ScrollablePage {
 
         delegate: TrackDelegate {
             listModel: page.tracks
+            removable: page.removable
+            onRemoveRequested: page.removeRequested(index)
         }
 
         // Rows come and go one at a time (favourite toggled, undo): animate that

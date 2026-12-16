@@ -4,9 +4,11 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import DarkMusic
 
-// One row of a TrackListModel: click plays, the heart toggles the favourite.
+// One row of a TrackListModel: click plays, the star toggles the favourite, and the
+// menu (also on long press) has the rest.
 Controls.ItemDelegate {
-    id: delegate
+    // Not "delegate": inside the menu that would be Menu.delegate.
+    id: trackRow
 
     required property var listModel
     required property int index
@@ -16,15 +18,45 @@ Controls.ItemDelegate {
     required property int duration
     required property url thumbnail
     required property bool favorite
+    property bool removable: false
+
+    signal removeRequested()
 
     width: ListView.view.width
     onClicked: App.play(listModel, index)
+    onPressAndHold: openMenu()
+
+    function openMenu() {
+        menuComponent.createObject(menuButton).popup(menuButton, 0, menuButton.height);
+    }
+
+    // Built on demand: a menu per row would slow down long lists.
+    Component {
+        id: menuComponent
+
+        Controls.Menu {
+            onClosed: destroy()
+
+            Controls.MenuItem {
+                text: i18n("Add to playlist…")
+                icon.name: "media-playlist-append"
+                onTriggered: App.playlists.choosePlaylistFor(trackRow.listModel, trackRow.index)
+            }
+            Controls.MenuItem {
+                text: i18n("Remove from this playlist")
+                icon.name: "list-remove"
+                visible: trackRow.removable
+                height: visible ? implicitHeight : 0
+                onTriggered: trackRow.removeRequested()
+            }
+        }
+    }
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing
 
         Image {
-            source: delegate.thumbnail
+            source: trackRow.thumbnail
             Layout.preferredWidth: Kirigami.Units.iconSizes.large
             Layout.preferredHeight: Kirigami.Units.iconSizes.large
             fillMode: Image.PreserveAspectCrop
@@ -36,12 +68,12 @@ Controls.ItemDelegate {
             spacing: 0
 
             Controls.Label {
-                text: delegate.title
+                text: trackRow.title
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
             Controls.Label {
-                text: delegate.album ? delegate.artists + " · " + delegate.album : delegate.artists
+                text: trackRow.album ? trackRow.artists + " · " + trackRow.album : trackRow.artists
                 elide: Text.ElideRight
                 opacity: 0.7
                 Layout.fillWidth: true
@@ -49,17 +81,24 @@ Controls.ItemDelegate {
         }
 
         Controls.Label {
-            text: Math.floor(delegate.duration / 60) + ":" + String(delegate.duration % 60).padStart(2, "0")
+            text: Math.floor(trackRow.duration / 60) + ":" + String(trackRow.duration % 60).padStart(2, "0")
             opacity: 0.7
-            visible: delegate.duration > 0
+            visible: trackRow.duration > 0
         }
 
         Controls.ToolButton {
-            icon.name: delegate.favorite ? "starred-symbolic" : "non-starred-symbolic"
-            onClicked: App.toggleFavorite(delegate.listModel, delegate.index)
-            Controls.ToolTip.text: delegate.favorite ? i18n("Remove from favorites") : i18n("Add to favorites")
+            icon.name: trackRow.favorite ? "starred-symbolic" : "non-starred-symbolic"
+            onClicked: App.toggleFavorite(trackRow.listModel, trackRow.index)
+            Controls.ToolTip.text: trackRow.favorite ? i18n("Remove from favorites") : i18n("Add to favorites")
             Controls.ToolTip.visible: hovered
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+        }
+
+        Controls.ToolButton {
+            id: menuButton
+            icon.name: "overflow-menu"
+            Accessible.name: i18n("More actions")
+            onClicked: trackRow.openMenu()
         }
     }
 }

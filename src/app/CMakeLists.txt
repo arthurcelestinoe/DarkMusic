@@ -14,6 +14,10 @@ add_executable(darkmusic
     main.cpp
     AppContext.h
     AppContext.cpp
+    PlaylistListModel.h
+    PlaylistListModel.cpp
+    PlaylistManager.h
+    PlaylistManager.cpp
     SearchModel.h
     SearchModel.cpp
     TrackListModel.h
@@ -24,6 +28,7 @@ qt_add_qml_module(darkmusic
     URI DarkMusic
     VERSION 1.0
     QML_FILES
+        qml/AddToPlaylistDialog.qml
         qml/CollectionPage.qml
         qml/LibraryPage.qml
         qml/LibraryShelf.qml
@@ -31,6 +36,9 @@ qt_add_qml_module(darkmusic
         qml/Main.qml
         qml/SearchPage.qml
         qml/PlayerBar.qml
+        qml/PlaylistNameDialog.qml
+        qml/PlaylistRow.qml
+        qml/PlaylistsPage.qml
         qml/TrackDelegate.qml
         qml/TrackListPage.qml
 )
@@ -62,6 +70,13 @@ if(ANDROID)
         folder-library-symbolic
         dialog-error
         media-playlist-append
+        overflow-menu
+        list-add
+        list-remove
+        edit-rename
+        edit-delete
+        dialog-cancel
+        dialog-close
         media-playback-start
         media-playback-pause
         media-playback-stop
