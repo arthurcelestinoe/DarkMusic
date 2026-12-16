@@ -1,0 +1,102 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import DarkMusic
+
+// A titled row of covers that scrolls sideways. Clicking one plays the list
+// from there; "See all" opens the full page.
+ColumnLayout {
+    id: shelf
+
+    required property string title
+    required property TrackListModel tracks
+    required property string emptyText
+    readonly property real coverSize: Kirigami.Units.gridUnit * 8
+
+    signal seeAll()
+
+    spacing: Kirigami.Units.smallSpacing
+
+    RowLayout {
+        Layout.fillWidth: true
+
+        Kirigami.Heading {
+            level: 2
+            text: shelf.title
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
+        Controls.ToolButton {
+            text: i18n("See all")
+            visible: shelf.tracks.count > 0
+            onClicked: shelf.seeAll()
+            Accessible.name: i18n("See all: %1", shelf.title)
+        }
+    }
+
+    Controls.Label {
+        text: shelf.emptyText
+        visible: shelf.tracks.count === 0
+        opacity: 0.7
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
+    }
+
+    ListView {
+        id: covers
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: contentItem.childrenRect.height
+        visible: shelf.tracks.count > 0
+        orientation: ListView.Horizontal
+        spacing: Kirigami.Units.smallSpacing
+        clip: true
+        model: shelf.tracks
+
+        delegate: Controls.ItemDelegate {
+            id: card
+
+            required property int index
+            required property string title
+            required property string artists
+            required property url thumbnail
+
+            width: shelf.coverSize + leftPadding + rightPadding
+            padding: Kirigami.Units.smallSpacing
+            onClicked: App.play(shelf.tracks, index)
+            Accessible.name: i18nc("song, artists", "%1, %2", title, artists)
+
+            contentItem: ColumnLayout {
+                spacing: Kirigami.Units.smallSpacing
+
+                // Not Kirigami.ShadowedImage: it draws through a shader and comes
+                // out blank with the software renderer.
+                Rectangle {
+                    color: Kirigami.Theme.alternateBackgroundColor
+                    Layout.preferredWidth: shelf.coverSize
+                    Layout.preferredHeight: shelf.coverSize
+
+                    Image {
+                        anchors.fill: parent
+                        source: card.thumbnail
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                    }
+                }
+                Controls.Label {
+                    text: card.title
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Controls.Label {
+                    text: card.artists
+                    font: Kirigami.Theme.smallFont
+                    elide: Text.ElideRight
+                    opacity: 0.7
+                    Layout.fillWidth: true
+                }
+            }
+        }
+    }
+}

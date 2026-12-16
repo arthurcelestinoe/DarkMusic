@@ -93,6 +93,14 @@ private Q_SLOTS:
         QCOMPARE(parseDuration(u"2024"), -1);
     }
 
+    void coverUrls()
+    {
+        QCOMPARE(coverUrl(u"https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"_s),
+                 QUrl(u"https://yt3.googleusercontent.com/abc=w360-h360-l90-rj"_s));
+        // Other hosts use fixed file names: left alone.
+        QCOMPARE(coverUrl(u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_s), QUrl(u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_s));
+    }
+
     void songSearch()
     {
         const QByteArray json = fixture("search_songs.json");

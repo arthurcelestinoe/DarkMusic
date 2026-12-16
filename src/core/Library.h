@@ -44,6 +44,8 @@ public:
     virtual void recordPlay(const Track &track) = 0;
     //! Distinct tracks, most recently played first.
     virtual TrackList recentlyPlayed(int limit = 100) const = 0;
+    //! Distinct tracks, most plays first; ties go to the most recent.
+    virtual TrackList mostPlayed(int limit = 100) const = 0;
 
 Q_SIGNALS:
     void favoritesChanged();

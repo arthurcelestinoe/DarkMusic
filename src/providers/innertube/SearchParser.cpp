@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 
 using namespace Qt::StringLiterals;
 
@@ -25,6 +26,12 @@ int parseDuration(QStringView text)
         ++parts;
     }
     return parts >= 2 ? seconds : -1;
+}
+
+QUrl coverUrl(const QString &url)
+{
+    static const QRegularExpression size(u"=w\\d+-h\\d+(?=-|$)"_s);
+    return QUrl(QString(url).replace(size, u"=w360-h360"_s));
 }
 
 // The page layout (tabs, shelves, "top result" cards) changes often; the item
@@ -84,7 +91,7 @@ static std::optional<Track> parseItem(const QJsonObject &item)
 
     const QJsonArray thumbnails = at(item, u"thumbnail.musicThumbnailRenderer.thumbnail.thumbnails").toArray();
     if (!thumbnails.isEmpty()) {
-        track.thumbnail = QUrl(thumbnails.last()[u"url"_s].toString());
+        track.thumbnail = coverUrl(thumbnails.last()[u"url"_s].toString());
     }
     return track;
 }

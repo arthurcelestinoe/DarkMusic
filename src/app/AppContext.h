@@ -31,6 +31,7 @@ class AppContext : public QObject
     Q_PROPERTY(SearchModel *search READ search CONSTANT)
     Q_PROPERTY(TrackListModel *favorites READ favorites CONSTANT)
     Q_PROPERTY(TrackListModel *history READ history CONSTANT)
+    Q_PROPERTY(TrackListModel *mostPlayed READ mostPlayed CONSTANT)
     Q_PROPERTY(DarkMusic::Player *player READ player CONSTANT)
     Q_PROPERTY(bool currentIsFavorite READ currentIsFavorite NOTIFY currentIsFavoriteChanged)
     Q_PROPERTY(bool hasNext READ hasNext NOTIFY queueChanged)
@@ -46,6 +47,7 @@ public:
     SearchModel *search() const { return m_search; }
     TrackListModel *favorites() const { return m_favorites; }
     TrackListModel *history() const { return m_history; }
+    TrackListModel *mostPlayed() const { return m_mostPlayed; }
     DarkMusic::Player *player() const { return m_player; }
     bool currentIsFavorite() const;
     bool hasNext() const { return m_queue.hasNext(); }
@@ -81,6 +83,7 @@ private:
     SearchModel *m_search;
     TrackListModel *m_favorites;
     TrackListModel *m_history;
+    TrackListModel *m_mostPlayed;
     DarkMusic::PlayQueue m_queue;
     struct Removed {
         DarkMusic::Track track;

@@ -392,6 +392,22 @@ private Q_SLOTS:
         QCOMPARE(recent.at(1).videoId, u"b"_s);
         QCOMPARE(library.recentlyPlayed(1).size(), 1);
     }
+
+    void mostPlayedByCountThenRecency()
+    {
+        SqliteLibrary library(m_db.get());
+        QVERIFY(library.mostPlayed().isEmpty());
+        for (const QString &id : {u"a"_s, u"a"_s, u"b"_s, u"c"_s}) {
+            library.recordPlay(track(id));
+            QTest::qWait(2);
+        }
+        QStringList ids;
+        for (const Track &t : library.mostPlayed()) {
+            ids.append(t.videoId);
+        }
+        QCOMPARE(ids, (QStringList{u"a"_s, u"c"_s, u"b"_s}));
+        QCOMPARE(library.mostPlayed(1).size(), 1);
+    }
 };
 
 QTEST_GUILESS_MAIN(StorageTest)

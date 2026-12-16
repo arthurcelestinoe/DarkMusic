@@ -4,6 +4,7 @@
 #include "core/Track.h"
 
 #include <QByteArray>
+#include <QUrl>
 
 namespace DarkMusic::InnerTube
 {
@@ -13,5 +14,9 @@ Result<TrackList> parseSongSearch(const QByteArray &json);
 
 //! "3:45" or "1:02:03" -> seconds; -1 if it isn't a duration.
 int parseDuration(QStringView text);
+
+//! Search results only offer covers up to 120 px. Google's image server takes
+//! the size from the URL, so ask for one that also suits the larger cards.
+QUrl coverUrl(const QString &url);
 
 } // namespace DarkMusic::InnerTube

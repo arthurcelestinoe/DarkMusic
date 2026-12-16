@@ -15,12 +15,14 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     , m_search(new SearchModel(provider, library, this))
     , m_favorites(new TrackListModel(library, this))
     , m_history(new TrackListModel(library, this))
+    , m_mostPlayed(new TrackListModel(library, this))
 {
     const auto refreshFavorites = [this] {
         m_favorites->setTracks(m_library->favorites());
     };
     const auto refreshHistory = [this] {
         m_history->setTracks(m_library->recentlyPlayed());
+        m_mostPlayed->setTracks(m_library->mostPlayed());
     };
     refreshFavorites();
     refreshHistory();

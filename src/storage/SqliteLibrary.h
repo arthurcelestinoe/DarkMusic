@@ -29,6 +29,7 @@ public:
 
     void recordPlay(const Track &track) override;
     TrackList recentlyPlayed(int limit = 100) const override;
+    TrackList mostPlayed(int limit = 100) const override;
 
 private:
     bool upsertTrack(const Track &track);

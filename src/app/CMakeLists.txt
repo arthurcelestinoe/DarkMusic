@@ -24,6 +24,10 @@ qt_add_qml_module(darkmusic
     URI DarkMusic
     VERSION 1.0
     QML_FILES
+        qml/CollectionPage.qml
+        qml/LibraryPage.qml
+        qml/LibraryShelf.qml
+        qml/LibraryTile.qml
         qml/Main.qml
         qml/SearchPage.qml
         qml/PlayerBar.qml
@@ -50,7 +54,12 @@ if(ANDROID)
         search
         starred-symbolic
         non-starred-symbolic
-        view-history
+        view-history-symbolic
+        view-media-album-cover
+        view-media-artist
+        view-media-playlist
+        view-media-chart
+        folder-library-symbolic
         dialog-error
         media-playlist-append
         media-playback-start

@@ -354,4 +354,11 @@ TrackList SqliteLibrary::recentlyPlayed(int limit) const
                        {limit});
 }
 
+TrackList SqliteLibrary::mostPlayed(int limit) const
+{
+    return queryTracks(u"SELECT %1 FROM (SELECT video_id, COUNT(*) AS plays, MAX(played_at) AS last FROM history GROUP BY video_id) h"
+                       " JOIN tracks t USING (video_id) ORDER BY h.plays DESC, h.last DESC LIMIT ?"_s.arg(TrackColumns),
+                       {limit});
+}
+
 } // namespace DarkMusic::Storage

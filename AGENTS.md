@@ -141,6 +141,9 @@ src/cli/         Command-line tool for the backend.
 - **Kirigami colors:** Kirigami reads colors through `KColorScheme`, not
   `QPalette`, and `KColorSchemeManager` resets the scheme on color-scheme
   changes. `SystemTheme` re-applies its own scheme queued after it.
+- **Pages deleted by PageRow:** Kirigami deletes a page without a visual parent
+  once it leaves the stack, even if a property still refers to it. Declare
+  long-lived pages inside `pageStore` in `Main.qml`.
 - **Qt Multimedia end of track:** the Android backend reports the end of a
   track as `StoppedState` *before* `EndOfMedia`. `Player` defers its Idle
   decision accordingly.
