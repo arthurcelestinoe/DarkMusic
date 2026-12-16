@@ -85,12 +85,29 @@ Controls.ToolBar {
                 onClicked: App.toggleCurrentFavorite()
             }
             Controls.ToolButton {
+                icon.name: "media-skip-backward"
+                onClicked: App.previous()
+                Controls.ToolTip.text: i18n("Previous")
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+            Controls.ToolButton {
                 icon.name: bar.player.state === Player.Playing ? "media-playback-pause" : "media-playback-start"
                 enabled: bar.player.state === Player.Playing || bar.player.state === Player.Paused
                 onClicked: bar.player.togglePause()
             }
             Controls.ToolButton {
+                icon.name: "media-skip-forward"
+                enabled: App.hasNext
+                onClicked: App.next()
+                Controls.ToolTip.text: i18n("Next")
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+            // Phones are short on width; there, stopping is rarely wanted.
+            Controls.ToolButton {
                 icon.name: "media-playback-stop"
+                visible: !Kirigami.Settings.isMobile
                 onClicked: bar.player.stop()
             }
         }

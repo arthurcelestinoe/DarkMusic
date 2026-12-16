@@ -13,6 +13,9 @@ add_library(darkmusic_core STATIC
     CachingStreamResolver.h
     CachingStreamResolver.cpp
     Library.h
+    Playlist.h
+    PlayQueue.h
+    PlayQueue.cpp
 )
 target_include_directories(darkmusic_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(darkmusic_core PUBLIC Qt6::Core)

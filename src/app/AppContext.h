@@ -3,6 +3,7 @@
 #include "SearchModel.h"
 #include "TrackListModel.h"
 #include "core/Library.h"
+#include "core/PlayQueue.h"
 #include "playback/Player.h"
 
 #include <QObject>
@@ -32,6 +33,9 @@ class AppContext : public QObject
     Q_PROPERTY(TrackListModel *history READ history CONSTANT)
     Q_PROPERTY(DarkMusic::Player *player READ player CONSTANT)
     Q_PROPERTY(bool currentIsFavorite READ currentIsFavorite NOTIFY currentIsFavoriteChanged)
+    Q_PROPERTY(bool hasNext READ hasNext NOTIFY queueChanged)
+    Q_PROPERTY(bool hasPrevious READ hasPrevious NOTIFY queueChanged)
+    Q_PROPERTY(bool shuffled READ shuffled NOTIFY queueChanged)
 
 public:
     AppContext(DarkMusic::MusicProvider *provider, DarkMusic::Library *library, DarkMusic::Player *player, QObject *parent = nullptr);
@@ -44,18 +48,43 @@ public:
     TrackListModel *history() const { return m_history; }
     DarkMusic::Player *player() const { return m_player; }
     bool currentIsFavorite() const;
+    bool hasNext() const { return m_queue.hasNext(); }
+    bool hasPrevious() const { return m_queue.hasPrevious(); }
+    bool shuffled() const { return m_queue.isShuffled(); }
 
+    //! Plays `row`, then the rest of the list.
     Q_INVOKABLE void play(TrackListModel *model, int row);
+    //! Plays the whole list, from the top or shuffled.
+    Q_INVOKABLE void playAll(TrackListModel *model, bool shuffle);
+    Q_INVOKABLE void next();
+    //! Back to the start of the track, or to the previous one if near its start.
+    Q_INVOKABLE void previous();
+
     Q_INVOKABLE void toggleFavorite(TrackListModel *model, int row);
     Q_INVOKABLE void toggleCurrentFavorite();
+    //! Puts back the last favourite removed, where it was.
+    Q_INVOKABLE void undoRemoveFavorite();
 
 Q_SIGNALS:
     void currentIsFavoriteChanged();
+    void queueChanged();
+    //! A favourite was removed by the user; undoRemoveFavorite() can restore it.
+    void favoriteRemoved(const QString &title);
 
 private:
+    void setFavorite(const DarkMusic::Track &track, bool favorite);
+    void startQueue(const DarkMusic::TrackList &tracks, int row, bool shuffle);
+    void playCurrent();
+
     DarkMusic::Library *m_library;
     DarkMusic::Player *m_player;
     SearchModel *m_search;
     TrackListModel *m_favorites;
     TrackListModel *m_history;
+    DarkMusic::PlayQueue m_queue;
+    struct Removed {
+        DarkMusic::Track track;
+        QDateTime addedAt;
+    };
+    std::optional<Removed> m_lastRemovedFavorite;
 };

@@ -24,6 +24,13 @@ Kirigami.ApplicationWindow {
 
     Component.onCompleted: showPage(searchPage)
 
+    Connections {
+        target: App
+        function onFavoriteRemoved(title) {
+            root.showPassiveNotification(i18n("Removed “%1” from favorites", title), "long", i18n("Undo"), () => App.undoRemoveFavorite());
+        }
+    }
+
     globalDrawer: Kirigami.GlobalDrawer {
         isMenu: false
         modal: !root.wideScreen

@@ -60,15 +60,60 @@ QHash<int, QByteArray> TrackListModel::roleNames() const
     };
 }
 
+namespace
+{
+bool sameIds(const TrackList &a, qsizetype aFrom, const TrackList &b, qsizetype bFrom)
+{
+    if (a.size() - aFrom != b.size() - bFrom) {
+        return false;
+    }
+    for (qsizetype i = 0; aFrom + i < a.size(); ++i) {
+        if (a.at(aFrom + i).videoId != b.at(bFrom + i).videoId) {
+            return false;
+        }
+    }
+    return true;
+}
+}
+
 void TrackListModel::setTracks(TrackList tracks)
 {
-    const bool countChanges = tracks.size() != m_tracks.size();
-    beginResetModel();
-    m_tracks = std::move(tracks);
-    endResetModel();
-    if (countChanges) {
-        Q_EMIT countChanged();
+    const qsizetype oldSize = m_tracks.size();
+    const qsizetype newSize = tracks.size();
+    qsizetype first = 0; // first differing row
+    while (first < oldSize && first < newSize && m_tracks.at(first).videoId == tracks.at(first).videoId) {
+        ++first;
     }
+
+    if (oldSize == newSize && first == oldSize) {
+        // Same tracks: metadata may still have changed.
+        m_tracks = std::move(tracks);
+        if (newSize > 0) {
+            Q_EMIT dataChanged(index(0), index(int(newSize) - 1));
+        }
+    } else if (newSize == oldSize - 1 && sameIds(m_tracks, first + 1, tracks, first)) {
+        beginRemoveRows({}, int(first), int(first));
+        m_tracks = std::move(tracks);
+        endRemoveRows();
+    } else if (newSize == oldSize + 1 && sameIds(m_tracks, first, tracks, first + 1)) {
+        beginInsertRows({}, int(first), int(first));
+        m_tracks = std::move(tracks);
+        endInsertRows();
+    } else {
+        beginResetModel();
+        m_tracks = std::move(tracks);
+        endResetModel();
+    }
+    Q_EMIT countChanged();
+}
+
+int TrackListModel::totalDuration() const
+{
+    int total = 0;
+    for (const Track &t : m_tracks) {
+        total += t.durationSeconds;
+    }
+    return total;
 }
 
 const Track *TrackListModel::trackAt(int row) const

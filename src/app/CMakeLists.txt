@@ -56,6 +56,10 @@ if(ANDROID)
         media-playback-start
         media-playback-pause
         media-playback-stop
+        media-skip-backward
+        media-skip-forward
+        media-playlist-shuffle
+        edit-undo
         application-menu
         go-previous
         go-next

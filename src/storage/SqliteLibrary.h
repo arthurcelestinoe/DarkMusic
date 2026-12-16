@@ -13,15 +13,31 @@ public:
     explicit SqliteLibrary(Database *database, QObject *parent = nullptr);
 
     bool isFavorite(const QString &videoId) const override;
-    void setFavorite(const Track &track, bool favorite) override;
+    void setFavorite(const Track &track, bool favorite, const QDateTime &addedAt = {}) override;
+    QDateTime favoriteAddedAt(const QString &videoId) const override;
     TrackList favorites() const override;
+
+    PlaylistList playlists() const override;
+    std::optional<Playlist> playlist(qint64 id) const override;
+    std::optional<qint64> createPlaylist(const QString &name, const QString &description = {}) override;
+    bool updatePlaylist(qint64 id, const QString &name, const QString &description) override;
+    bool deletePlaylist(qint64 id) override;
+    TrackList playlistTracks(qint64 id) const override;
+    bool addToPlaylist(qint64 id, const TrackList &tracks) override;
+    bool removeFromPlaylist(qint64 id, int position) override;
+    bool movePlaylistTrack(qint64 id, int from, int to) override;
 
     void recordPlay(const Track &track) override;
     TrackList recentlyPlayed(int limit = 100) const override;
 
 private:
-    void upsertTrack(const Track &track);
+    bool upsertTrack(const Track &track);
+    bool touchPlaylist(qint64 id);
+    int playlistSize(qint64 id) const;
     TrackList queryTracks(const QString &sql, const QVariantList &bindings) const;
+    PlaylistList queryPlaylists(const QString &where, const QVariantList &bindings) const;
+    //! Runs one statement with positional bindings.
+    bool run(const QString &sql, const QVariantList &bindings);
 
     Database *m_database;
 };

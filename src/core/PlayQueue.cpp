@@ -1,0 +1,65 @@
+#include "PlayQueue.h"
+
+#include <QRandomGenerator>
+
+#include <algorithm>
+#include <numeric>
+
+namespace DarkMusic
+{
+
+void PlayQueue::start(TrackList tracks, int index, bool shuffle, QRandomGenerator *random)
+{
+    m_tracks = std::move(tracks);
+    m_shuffled = shuffle;
+    m_order.resize(m_tracks.size());
+    std::iota(m_order.begin(), m_order.end(), 0);
+    if (m_tracks.isEmpty()) {
+        m_position = -1;
+        return;
+    }
+    if (!random) {
+        random = QRandomGenerator::global();
+    }
+
+    if (shuffle) {
+        std::shuffle(m_order.begin(), m_order.end(), *random);
+        if (index >= 0 && index < m_tracks.size()) {
+            // The chosen track first, the rest in random order.
+            std::iter_swap(m_order.begin(), std::find(m_order.begin(), m_order.end(), index));
+        }
+        m_position = 0;
+    } else {
+        m_position = std::clamp(index, 0, int(m_tracks.size()) - 1);
+    }
+}
+
+void PlayQueue::clear()
+{
+    start({}, -1, false);
+}
+
+const Track *PlayQueue::current() const
+{
+    return m_position >= 0 && m_position < size() ? &m_tracks.at(m_order.at(m_position)) : nullptr;
+}
+
+bool PlayQueue::next()
+{
+    if (!hasNext()) {
+        return false;
+    }
+    ++m_position;
+    return true;
+}
+
+bool PlayQueue::previous()
+{
+    if (!hasPrevious()) {
+        return false;
+    }
+    --m_position;
+    return true;
+}
+
+} // namespace DarkMusic

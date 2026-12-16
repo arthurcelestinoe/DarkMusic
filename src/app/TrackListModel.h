@@ -13,6 +13,8 @@ class TrackListModel : public QAbstractListModel
     QML_ELEMENT
     QML_UNCREATABLE("Provided by App")
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+    //! Sum of the durations, in seconds.
+    Q_PROPERTY(int totalDuration READ totalDuration NOTIFY countChanged)
 
 public:
     enum Role {
@@ -31,8 +33,13 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
+    int totalDuration() const;
+
+    //! Replaces the list. A single insertion or removal is applied as such, so
+    //! views keep their scroll position and can animate it.
     void setTracks(DarkMusic::TrackList tracks);
     const DarkMusic::Track *trackAt(int row) const;
+    const DarkMusic::TrackList &tracks() const { return m_tracks; }
 
 Q_SIGNALS:
     void countChanged();

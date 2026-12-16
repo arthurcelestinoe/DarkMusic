@@ -12,7 +12,8 @@ namespace DarkMusic
 {
 
 //! Plays one track at a time: asks the StreamResolver for a URL, then hands it to
-//! QMediaPlayer. Knows nothing about YouTube; a queue will sit on top of this.
+//! QMediaPlayer. Knows nothing about YouTube or queues: whoever owns the queue
+//! listens to finished() and calls play() with the next track.
 class Player : public QObject
 {
     Q_OBJECT
@@ -56,6 +57,9 @@ Q_SIGNALS:
     void volumeChanged();
     //! Emitted once per play() when audio actually starts.
     void trackStarted(const DarkMusic::Track &track);
+    //! The track played to its end. play() from here continues without the
+    //! player passing through Idle.
+    void finished();
 
 private:
     void setState(State state, const QString &error = {});

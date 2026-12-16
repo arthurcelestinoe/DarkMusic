@@ -13,7 +13,9 @@ set -u
 opts=(--options "darkmusic.srcDir=$DARKMUSIC_SRC")
 
 echo ">> Building"
-craft "${opts[@]}" darkmusic
+# -i: Craft would otherwise call the already-installed package "up to date" and
+# skip compile and install; the source changes under it, so always redo them.
+craft "${opts[@]}" -i darkmusic
 echo ">> Packaging"
 rm -f "$CRAFT_ROOT"/tmp/darkmusic*.apk
 craft "${opts[@]}" --package darkmusic

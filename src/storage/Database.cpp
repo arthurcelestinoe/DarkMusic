@@ -28,6 +28,20 @@ const QList<QStringList> Migrations = {
         " played_at INTEGER NOT NULL)"_s,
         u"CREATE INDEX history_played_at ON history(played_at DESC)"_s,
     },
+    // 2: playlists
+    {
+        // remote_id: the service's id, for playlists imported from it.
+        u"CREATE TABLE playlists (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',"
+        " created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, remote_id TEXT UNIQUE)"_s,
+        // One row per occurrence (a track may repeat). Positions are dense from 0;
+        // not UNIQUE because renumbering would trip over it mid-statement.
+        u"CREATE TABLE playlist_entries (id INTEGER PRIMARY KEY,"
+        " playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,"
+        " position INTEGER NOT NULL, video_id TEXT NOT NULL REFERENCES tracks(video_id), added_at INTEGER NOT NULL)"_s,
+        u"CREATE INDEX playlist_entries_order ON playlist_entries(playlist_id, position)"_s,
+        u"CREATE INDEX playlist_entries_video ON playlist_entries(video_id)"_s,
+        u"CREATE INDEX favorites_added_at ON favorites(added_at DESC)"_s,
+    },
 };
 }
 
@@ -38,6 +52,35 @@ bool exec(QSqlQuery &query)
     }
     qCWarning(lcStorage) << "query failed:" << query.lastQuery() << query.lastError().text();
     return false;
+}
+
+Transaction::Transaction(QSqlDatabase db)
+    : m_db(std::move(db))
+    , m_active(m_db.transaction())
+{
+    if (!m_active) {
+        qCWarning(lcStorage) << "cannot begin transaction:" << m_db.lastError().text();
+    }
+}
+
+Transaction::~Transaction()
+{
+    if (m_active) {
+        m_db.rollback();
+    }
+}
+
+bool Transaction::commit()
+{
+    if (!m_active) {
+        return false;
+    }
+    if (!m_db.commit()) {
+        qCWarning(lcStorage) << "commit failed:" << m_db.lastError().text();
+        return false; // the destructor rolls back
+    }
+    m_active = false;
+    return true;
 }
 
 Database::Database(QString connectionName)

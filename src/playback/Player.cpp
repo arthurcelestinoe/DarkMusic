@@ -3,6 +3,7 @@
 #include <QAudioOutput>
 #include <QMediaPlayer>
 
+
 using namespace Qt::StringLiterals;
 
 namespace DarkMusic
@@ -35,10 +36,30 @@ Player::Player(StreamResolver *resolver, QObject *parent)
             setState(State::Paused);
             break;
         case QMediaPlayer::StoppedState:
-            if (m_state != State::Error) {
-                setState(State::Idle);
-            }
+            // Backends report the end of a track as Stopped plus EndOfMedia, in
+            // either order (Android: Stopped first). Decide once both are in, so
+            // that moving on to the next track does not flash through Idle.
+            QMetaObject::invokeMethod(
+                this,
+                [this] {
+                    if ((m_state == State::Playing || m_state == State::Paused) && m_media->playbackState() == QMediaPlayer::StoppedState) {
+                        setState(State::Idle);
+                    }
+                },
+                Qt::QueuedConnection);
             break;
+        }
+    });
+    connect(m_media, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (status != QMediaPlayer::EndOfMedia || m_state == State::Loading || m_state == State::Error) {
+            return;
+        }
+        // A listener may start the next track from finished(), and with a
+        // cached URL it can already be playing when we get back here.
+        const quint64 request = m_request;
+        Q_EMIT finished();
+        if (m_request == request) { // nobody started another track
+            setState(State::Idle);
         }
     });
     connect(m_media, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &message) {
