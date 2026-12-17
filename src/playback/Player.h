@@ -54,6 +54,9 @@ public:
     //! Gets a track ready so that a play() of it soon after starts at once.
     //! Only a hint: play() works the same without it, or if it failed.
     void preload(const Track &track);
+    //! Also works while loading: the track then waits for resume().
+    void pause();
+    void resume();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seek(qint64 positionMs);

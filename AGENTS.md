@@ -103,7 +103,9 @@ src/playback/    Player: resolves a stream and plays it with QMediaPlayer.
                  and to nearEnd() to preload() the next track into a second
                  QMediaPlayer.
 src/platform/    OS integration: system colors (qt6ct/portal on Linux,
-                 Material You on Android).
+                 Material You on Android), and AndroidMediaControls: the media
+                 notification and what keeps playback alive in the background
+                 (android/src/.../PlaybackService.java).
 src/app/         Composition root (main.cpp), QML models, AppContext (the
                  `App` QML singleton), QML pages.
 src/cli/         Command-line tool for the backend.
@@ -113,6 +115,13 @@ src/cli/         Command-line tool for the backend.
   constructs services.
 - New backend behaviour belongs behind a core interface, so it can be tested
   with fakes (see `tests/storage_test.cpp`).
+
+## Ideas for later
+
+Researched but not started, in `docs/ideas/`. Read the document before working on
+one of them, and do not start one unasked.
+
+- [Sync between devices](docs/ideas/device-sync.md)
 
 ## Code conventions
 
@@ -169,6 +178,11 @@ src/cli/         Command-line tool for the backend.
 - **InnerTube:** without `visitorData`, the player endpoint answers with a
   bot check. IOS client URLs fail past ~512 KiB without a PO token. The
   resolver probes the last bytes of the stream to catch that.
+- **Background on Android:** Qt stops its event loop when the app is hidden,
+  unless the manifest sets `android.app.background_running`. The foreground
+  service is needed as well, or Android freezes the process. From Java, post to
+  a `Handler` of our own: `QtNative.runAction()` and
+  `runOnAndroidMainThread()` wait until the app is visible again.
 - **Plain HTTP on Android** is blocked, except to 127.0.0.1 for `AudioProxy`
   (`android/res/xml/network_security_config.xml`).
 - **Throttled streams:** YouTube serves a request without a range at about

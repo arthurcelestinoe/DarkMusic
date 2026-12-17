@@ -8,6 +8,7 @@ add_library(darkmusic_core STATIC
     StreamManifest.cpp
     StreamResolver.h
     MusicProvider.h
+    MediaControls.h
     KeyValueStore.h
     StreamCacheStore.h
     CachingStreamResolver.h

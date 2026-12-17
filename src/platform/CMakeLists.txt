@@ -9,11 +9,11 @@ add_library(darkmusic_platform STATIC
     SystemTheme.cpp
 )
 if(ANDROID)
-    target_sources(darkmusic_platform PRIVATE MaterialYou_android.cpp)
+    target_sources(darkmusic_platform PRIVATE MaterialYou_android.cpp AndroidMediaControls.h AndroidMediaControls.cpp)
 else()
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)
     target_sources(darkmusic_platform PRIVATE Portal_linux.cpp)
     target_link_libraries(darkmusic_platform PRIVATE Qt6::DBus)
 endif()
 target_include_directories(darkmusic_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(darkmusic_platform PUBLIC Qt6::Gui PRIVATE KF6::ColorScheme KF6::ConfigCore)
+target_link_libraries(darkmusic_platform PUBLIC darkmusic_core Qt6::Gui PRIVATE KF6::ColorScheme KF6::ConfigCore)

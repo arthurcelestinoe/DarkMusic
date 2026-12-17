@@ -95,6 +95,29 @@ private Q_SLOTS:
         QCOMPARE(m_resolver->resolved.count(u"short"_s), 1);
     }
 
+    // Audio focus can be lost (a call) before the track is ready.
+    void pauseWhileLoading()
+    {
+        m_resolver->manual = true;
+        m_player->play(track(u"long"_s));
+        m_player->pause();
+        QCOMPARE(m_player->state(), Player::State::Paused);
+        m_resolver->answer();
+        QTest::qWait(200);
+        QCOMPARE(m_player->state(), Player::State::Paused);
+        QCOMPARE(m_player->position(), 0);
+        m_player->resume();
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+
+        // Resumed before it is ready.
+        m_player->play(track(u"long"_s));
+        m_player->pause();
+        m_player->resume();
+        QCOMPARE(m_player->state(), Player::State::Loading);
+        m_resolver->answer();
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+    }
+
     void preloadForAnotherTrackIsDropped()
     {
         m_resolver->urls[u"other"_s] = m_resolver->urls[u"long"_s];

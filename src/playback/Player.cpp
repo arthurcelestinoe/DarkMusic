@@ -177,8 +177,9 @@ void Player::load(Deck &deck, const QString &videoId)
         // its connection is long gone.
         deck.media->setSource({});
         deck.media->setSource(stream->url);
-        // The deck may have become the active one since the request.
-        if (&deck == m_active) {
+        // The deck may have become the active one since the request, or have been
+        // paused.
+        if (&deck == m_active && m_state == State::Loading) {
             deck.media->play();
         }
     });
@@ -207,12 +208,36 @@ void Player::checkNearEnd(qint64 position)
     }
 }
 
+void Player::pause()
+{
+    if (m_state == State::Playing) {
+        m_active->media->pause();
+    } else if (m_state == State::Loading) {
+        setState(State::Paused);
+        if (m_active->loaded.isValid()) {
+            m_active->media->pause();
+        }
+    }
+}
+
+void Player::resume()
+{
+    if (m_state != State::Paused) {
+        return;
+    }
+    if (m_active->loaded.isValid()) {
+        m_active->media->play();
+    } else {
+        setState(State::Loading); // load() starts it
+    }
+}
+
 void Player::togglePause()
 {
-    if (m_active->media->playbackState() == QMediaPlayer::PlayingState) {
-        m_active->media->pause();
-    } else if (!m_active->media->source().isEmpty()) {
-        m_active->media->play();
+    if (m_state == State::Playing) {
+        pause();
+    } else {
+        resume();
     }
 }
 

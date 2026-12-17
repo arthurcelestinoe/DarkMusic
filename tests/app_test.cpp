@@ -2,10 +2,12 @@
 
 #include "FakeAudio.h"
 #include "app/AppContext.h"
+#include "app/MediaControlsBridge.h"
 #include "app/PlaylistManager.h"
 #include "storage/Database.h"
 #include "storage/SqliteLibrary.h"
 
+#include <QNetworkAccessManager>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -22,6 +24,21 @@ Track track(const QString &id)
     t.title = u"Title "_s + id;
     return t;
 }
+
+class FakeControls : public MediaControls
+{
+public:
+    State shown;
+    int updates = 0;
+    void update(const State &state) override
+    {
+        shown = state;
+        ++updates;
+    }
+    void setCover(const QByteArray &) override
+    {
+    }
+};
 
 class NoProvider : public MusicProvider
 {
@@ -187,6 +204,55 @@ private Q_SLOTS:
         QTRY_COMPARE(player.state(), Player::State::Playing);
         app.playPause();
         QTRY_COMPARE(player.state(), Player::State::Paused);
+    }
+
+    void mediaControls()
+    {
+        using Status = MediaControls::Status;
+        QTemporaryDir dir;
+        writeSilence(dir.filePath(u"long.wav"_s), 60'000);
+        FakeResolver resolver;
+        for (const QString &id : {u"a"_s, u"b"_s}) {
+            resolver.urls[id] = QUrl::fromLocalFile(dir.filePath(u"long.wav"_s));
+        }
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        NoProvider provider;
+        Player player(&resolver);
+        AppContext app(&provider, &library, &player);
+        FakeControls controls;
+        QNetworkAccessManager network;
+        MediaControlsBridge bridge(&app, &controls, &network);
+        TrackListModel list(&library);
+        list.setTracks({track(u"a"_s), track(u"b"_s)});
+
+        app.play(&list, 0);
+        QTRY_COMPARE(controls.shown.status, Status::Playing);
+        QVERIFY(controls.shown.canGoNext);
+        QTRY_COMPARE(controls.shown.duration, 60'000);
+
+        // Playing on is not worth an update; a jump is.
+        const int updates = controls.updates;
+        QTest::qWait(400);
+        QCOMPARE(controls.updates, updates);
+        Q_EMIT controls.seekRequested(30'000);
+        QTRY_VERIFY(controls.shown.position >= 30'000);
+
+        Q_EMIT controls.pauseRequested();
+        QTRY_COMPARE(controls.shown.status, Status::Paused);
+        Q_EMIT controls.pauseRequested();
+        QCOMPARE(player.state(), Player::State::Paused);
+        Q_EMIT controls.playRequested();
+        QTRY_COMPARE(controls.shown.status, Status::Playing);
+
+        Q_EMIT controls.nextRequested();
+        QTRY_COMPARE(controls.shown.status, Status::Playing);
+        QCOMPARE(player.currentTrack().videoId, u"b"_s);
+        QVERIFY(!controls.shown.canGoNext);
+
+        Q_EMIT controls.stopRequested();
+        QCOMPARE(controls.shown.status, Status::Stopped);
     }
 };
 

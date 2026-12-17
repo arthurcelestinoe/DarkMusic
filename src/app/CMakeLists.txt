@@ -14,6 +14,8 @@ add_executable(darkmusic
     main.cpp
     AppContext.h
     AppContext.cpp
+    MediaControlsBridge.h
+    MediaControlsBridge.cpp
     PlaylistListModel.h
     PlaylistListModel.cpp
     PlaylistManager.h
@@ -103,7 +105,7 @@ if(ANDROID)
     set(DARKMUSIC_VERSION_CODE 1) # bump on every release
     set(android_dir ${CMAKE_BINARY_DIR}/android)
     configure_file(${CMAKE_SOURCE_DIR}/android/AndroidManifest.xml.in ${android_dir}/AndroidManifest.xml @ONLY)
-    file(COPY ${CMAKE_SOURCE_DIR}/android/res DESTINATION ${android_dir})
+    file(COPY ${CMAKE_SOURCE_DIR}/android/res ${CMAKE_SOURCE_DIR}/android/src DESTINATION ${android_dir})
     ecm_add_android_apk(darkmusic ANDROID_DIR ${android_dir})
 else()
     # QApplication is needed on desktop for the qqc2-desktop-style theme.

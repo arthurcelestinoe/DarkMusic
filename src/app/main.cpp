@@ -2,6 +2,7 @@
 // This is the only place that knows which backend implementations are used.
 
 #include "AppContext.h"
+#include "MediaControlsBridge.h"
 #include "SearchModel.h"
 #include "audiocache/CachedAudioResolver.h"
 #include "core/CachingStreamResolver.h"
@@ -27,6 +28,7 @@
 #include <QQuickStyle>
 
 #ifdef Q_OS_ANDROID
+#include "platform/AndroidMediaControls.h"
 #include <QGuiApplication>
 using Application = QGuiApplication;
 #else
@@ -99,6 +101,11 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     });
     AppContext context(&provider, &library, &player);
     AppContext::setInstance(&context);
+#ifdef Q_OS_ANDROID
+    Platform::AndroidMediaControls mediaControls;
+    MediaControlsBridge mediaControlsBridge(&context, &mediaControls, &network);
+    QObject::connect(&context, &AppContext::backgroundRequested, &context, &Platform::moveToBackground);
+#endif
 
     Platform::SystemTheme systemTheme;
     systemTheme.apply();

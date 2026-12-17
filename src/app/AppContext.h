@@ -89,6 +89,8 @@ public:
 Q_SIGNALS:
     void currentIsFavoriteChanged();
     void queueChanged();
+    //! From QML: leave the screen, but keep running.
+    void backgroundRequested();
     void repeatTrackChanged();
     //! A favourite was removed by the user; undoRemoveFavorite() can restore it.
     void favoriteRemoved(const QString &title);

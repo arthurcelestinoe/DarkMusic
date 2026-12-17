@@ -12,6 +12,15 @@ Kirigami.ApplicationWindow {
     width: Kirigami.Units.gridUnit * 40
     height: Kirigami.Units.gridUnit * 36
 
+    // "Back" on the first page. Closing would end the music, so leave like the
+    // home button does, which is also what Android does with other apps.
+    onClosing: close => {
+        if (Qt.platform.os === "android") {
+            close.accepted = false;
+            App.backgroundRequested();
+        }
+    }
+
     // Pages live for the whole session, so the search text and scroll
     // positions survive switching between them.
     function showPage(page) {

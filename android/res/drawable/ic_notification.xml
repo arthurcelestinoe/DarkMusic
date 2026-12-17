@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ic_launcher_monochrome without the margin that launcher icons need. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="54" android:viewportHeight="54">
+    <group android:translateX="-27" android:translateY="-27">
+        <path
+            android:pathData="M36.72,33.84 H51.12 A20.16,20.16 0 0 1 51.12,74.16 H36.72 Z"
+            android:strokeColor="#FFFFFF" android:strokeWidth="8.064"
+            android:strokeLineJoin="miter" android:fillColor="#00000000"/>
+        <path
+            android:pathData="M49.392,46.224 L49.392,61.776 L62.928,54 Z"
+            android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.016" android:strokeLineJoin="round"/>
+    </group>
+</vector>
