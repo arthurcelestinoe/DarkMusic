@@ -57,6 +57,11 @@ abandoned original by anandnet.
   `kirigami_package_breeze_icons(...)` in `src/app/CMakeLists.txt`. Otherwise
   it is blank on Android but fine on the desktop.
 
+- **App icon:** `data/darkmusic.svg` on Linux; on Android the adaptive icon in
+  `android/res/` (`ic_launcher*`). Change both together, and the store images in
+  `fastlane/metadata/android/en-US/images/`, which F-Droid reads from the
+  repository.
+
 ### Testing on the phone
 
 The KDE Android CI image has adb. With the phone on USB:
@@ -90,6 +95,9 @@ src/providers/innertube/
                  YouTube backend: InnerTube /player (client fallback chain
                  from clients.json), YT Music search, visitorData.
 src/storage/     SQLite implementations of the core storage interfaces.
+src/audiocache/  Audio of the last played tracks, as files. AudioProxy serves a
+                 track to the player over http://127.0.0.1 while downloading it,
+                 so playing and saving share one download.
 src/playback/    Player: resolves a stream and plays it with QMediaPlayer.
                  No queue; whoever owns the queue listens to finished(),
                  and to nearEnd() to preload() the next track into a second
@@ -161,6 +169,8 @@ src/cli/         Command-line tool for the backend.
 - **InnerTube:** without `visitorData`, the player endpoint answers with a
   bot check. IOS client URLs fail past ~512 KiB without a PO token. The
   resolver probes the last bytes of the stream to catch that.
+- **Plain HTTP on Android** is blocked, except to 127.0.0.1 for `AudioProxy`
+  (`android/res/xml/network_security_config.xml`).
 - **Throttled streams:** YouTube serves a request without a range at about
   30 KB/s. Android's MediaPlayer sends no `Range` header from position 0, so
   `PlayerResponse.cpp` puts `range=0-` in the URL. Test speed without a `Range`

@@ -31,3 +31,7 @@ add_test(NAME app_test COMMAND app_test)
 add_executable(playback_test playback_test.cpp)
 target_link_libraries(playback_test PRIVATE darkmusic_playback Qt6::Test)
 add_test(NAME playback_test COMMAND playback_test)
+
+add_executable(audiocache_test audiocache_test.cpp)
+target_link_libraries(audiocache_test PRIVATE darkmusic_audiocache darkmusic_playback Qt6::Test)
+add_test(NAME audiocache_test COMMAND audiocache_test)

@@ -3,6 +3,7 @@
 
 #include "AppContext.h"
 #include "SearchModel.h"
+#include "audiocache/CachedAudioResolver.h"
 #include "core/CachingStreamResolver.h"
 #include "playback/Player.h"
 #include "platform/SystemTheme.h"
@@ -21,6 +22,7 @@
 #include <QNetworkAccessManager>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QQuickStyle>
 
@@ -80,10 +82,21 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
         qFatal("%s", qPrintable(profiles.error().message));
     }
     InnerTube::InnerTubeStreamResolver innerTube(&network, std::move(*profiles), &settings);
-    CachingStreamResolver resolver(&innerTube, &streamCache);
+    CachingStreamResolver urlResolver(&innerTube, &streamCache);
+
+    // No UI for this yet, but the setting is already honoured.
+    bool limitSet = false;
+    const int cacheLimit = settings.value(u"audioCache.tracks"_s).value_or(QString()).toInt(&limitSet);
+    AudioCache audioCache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/audio"_s,
+                          limitSet ? cacheLimit : AudioCache::DefaultLimit);
+    AudioProxy audioProxy;
+    CachedAudioResolver resolver(&urlResolver, &audioCache, &audioProxy);
     InnerTube::YTMusicProvider provider(&network);
 
     Player player(&resolver);
+    QObject::connect(&player, &Player::trackStarted, &audioCache, [&audioCache](const Track &track) {
+        audioCache.notePlayed(track.videoId);
+    });
     AppContext context(&provider, &library, &player);
     AppContext::setInstance(&context);
 

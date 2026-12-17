@@ -46,6 +46,7 @@ qt_add_qml_module(darkmusic
 )
 
 target_link_libraries(darkmusic PRIVATE
+    darkmusic_audiocache
     darkmusic_innertube
     darkmusic_playback
     darkmusic_storage
