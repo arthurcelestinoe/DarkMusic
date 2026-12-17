@@ -49,6 +49,20 @@ private Q_SLOTS:
         QCOMPARE(queue.position(), -1);
     }
 
+    void upcomingIsWhatNextPlays()
+    {
+        PlayQueue queue;
+        QVERIFY(!queue.upcoming());
+        QRandomGenerator random(7);
+        queue.start(tracks(u"abcdef"_s), 2, true, &random);
+        while (const Track *upcoming = queue.upcoming()) {
+            const QString expected = upcoming->videoId;
+            QVERIFY(queue.next());
+            QCOMPARE(queue.current()->videoId, expected);
+        }
+        QVERIFY(!queue.hasNext());
+    }
+
     void straightOrder()
     {
         PlayQueue queue;

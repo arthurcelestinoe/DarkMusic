@@ -91,7 +91,9 @@ src/providers/innertube/
                  from clients.json), YT Music search, visitorData.
 src/storage/     SQLite implementations of the core storage interfaces.
 src/playback/    Player: resolves a stream and plays it with QMediaPlayer.
-                 No queue; whoever owns the queue listens to finished().
+                 No queue; whoever owns the queue listens to finished(),
+                 and to nearEnd() to preload() the next track into a second
+                 QMediaPlayer.
 src/platform/    OS integration: system colors (qt6ct/portal on Linux,
                  Material You on Android).
 src/app/         Composition root (main.cpp), QML models, AppContext (the
@@ -152,6 +154,8 @@ src/cli/         Command-line tool for the backend.
 - **Qt Multimedia end of track:** the Android backend reports the end of a
   track as `StoppedState` *before* `EndOfMedia`. `Player` defers its Idle
   decision accordingly.
+- **`QMediaPlayer::setSource()` ignores a URL it already has**, even after an
+  error. Clear the source first to load it again.
 - **Edge-to-edge on Android 15+:** keep content clear of the system bars with
   `SafeArea.margins` (see `Main.qml`).
 - **InnerTube:** without `visitorData`, the player endpoint answers with a

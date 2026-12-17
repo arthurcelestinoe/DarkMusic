@@ -3,7 +3,10 @@
 #include "core/StreamResolver.h"
 #include "core/Track.h"
 
+#include <QElapsedTimer>
 #include <QObject>
+
+#include <array>
 
 class QMediaPlayer;
 class QAudioOutput;
@@ -13,7 +16,8 @@ namespace DarkMusic
 
 //! Plays one track at a time: asks the StreamResolver for a URL, then hands it to
 //! QMediaPlayer. Knows nothing about YouTube or queues: whoever owns the queue
-//! listens to finished() and calls play() with the next track.
+//! listens to finished() and calls play() with the next track. To keep the gap
+//! short, it can also preload() that track when nearEnd() announces the end.
 class Player : public QObject
 {
     Q_OBJECT
@@ -45,6 +49,9 @@ public:
     const Track &currentTrack() const { return m_track; }
 
     void play(const Track &track);
+    //! Gets a track ready so that a play() of it soon after starts at once.
+    //! Only a hint: play() works the same without it, or if it failed.
+    void preload(const Track &track);
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seek(qint64 positionMs);
@@ -57,23 +64,41 @@ Q_SIGNALS:
     void volumeChanged();
     //! Emitted once per play() when audio actually starts.
     void trackStarted(const DarkMusic::Track &track);
+    //! The track is about to end: a good time to preload() the next one. Emitted
+    //! again if the user seeks back and the end comes near once more.
+    void nearEnd();
     //! The track played to its end. play() from here continues without the
     //! player passing through Idle.
     void finished();
 
 private:
+    //! A media player and what is loaded in it. One deck plays while the other
+    //! holds the preloaded track; play() swaps them.
+    struct Deck {
+        QMediaPlayer *media = nullptr;
+        QAudioOutput *output = nullptr;
+        QString videoId; //!< empty: nothing usable in it
+        quint64 request = 0; //!< guards against a slow resolve finishing after a newer one
+        QElapsedTimer loaded; //!< since the source was set; invalid while resolving
+    };
+
+    void setUpDeck(Deck &deck);
+    void load(Deck &deck, const QString &videoId);
+    void clearStandby();
+    void checkNearEnd(qint64 position);
     void setState(State state, const QString &error = {});
-    void load(bool isRetry);
 
     StreamResolver *m_resolver;
-    QMediaPlayer *m_media;
-    QAudioOutput *m_output;
+    std::array<Deck, 2> m_decks;
+    Deck *m_active = &m_decks[0];
+    Deck *m_standby = &m_decks[1];
     Track m_track;
     State m_state = State::Idle;
     QString m_error;
-    quint64 m_request = 0; //!< guards against a slow resolve finishing after a newer one
+    quint64 m_plays = 0; //!< counts play() and stop(), to notice one made by a listener
     bool m_retried = false; //!< one fresh resolve allowed after a playback error
     bool m_started = false;
+    bool m_nearEnd = false;
 };
 
 } // namespace DarkMusic

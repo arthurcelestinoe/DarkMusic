@@ -3,25 +3,50 @@
 #include <QAudioOutput>
 #include <QMediaPlayer>
 
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
 namespace DarkMusic
 {
 
+// How long before the end the next track is wanted. Android takes 6 to 8 s to
+// open a stream on good Wi-Fi; this leaves room for worse, and is short enough
+// for the idle connection to survive.
+static constexpr qint64 NearEndMs = 30'000;
+// A preloaded track older than this (the user paused, or seeked back) is loaded
+// again: the server may have closed its connection.
+static constexpr qint64 PreloadMaxAgeMs = 60'000;
+
 Player::Player(StreamResolver *resolver, QObject *parent)
     : QObject(parent)
     , m_resolver(resolver)
-    , m_media(new QMediaPlayer(this))
-    , m_output(new QAudioOutput(this))
 {
-    m_media->setAudioOutput(m_output);
+    for (Deck &deck : m_decks) {
+        setUpDeck(deck);
+    }
+}
 
-    connect(m_media, &QMediaPlayer::positionChanged, this, &Player::positionChanged);
-    connect(m_media, &QMediaPlayer::durationChanged, this, &Player::durationChanged);
-    connect(m_output, &QAudioOutput::volumeChanged, this, &Player::volumeChanged);
-    connect(m_media, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState s) {
-        if (m_state == State::Loading && s != QMediaPlayer::PlayingState) {
+void Player::setUpDeck(Deck &deck)
+{
+    deck.media = new QMediaPlayer(this);
+    deck.output = new QAudioOutput(this);
+    deck.media->setAudioOutput(deck.output);
+
+    // Only the active deck speaks for the player.
+    connect(deck.media, &QMediaPlayer::positionChanged, this, [this, &deck](qint64 position) {
+        if (&deck == m_active) {
+            Q_EMIT positionChanged();
+            checkNearEnd(position);
+        }
+    });
+    connect(deck.media, &QMediaPlayer::durationChanged, this, [this, &deck] {
+        if (&deck == m_active) {
+            Q_EMIT durationChanged();
+        }
+    });
+    connect(deck.media, &QMediaPlayer::playbackStateChanged, this, [this, &deck](QMediaPlayer::PlaybackState s) {
+        if (&deck != m_active || (m_state == State::Loading && s != QMediaPlayer::PlayingState)) {
             return;
         }
         switch (s) {
@@ -42,7 +67,8 @@ Player::Player(StreamResolver *resolver, QObject *parent)
             QMetaObject::invokeMethod(
                 this,
                 [this] {
-                    if ((m_state == State::Playing || m_state == State::Paused) && m_media->playbackState() == QMediaPlayer::StoppedState) {
+                    if ((m_state == State::Playing || m_state == State::Paused)
+                        && m_active->media->playbackState() == QMediaPlayer::StoppedState) {
                         setState(State::Idle);
                     }
                 },
@@ -50,24 +76,35 @@ Player::Player(StreamResolver *resolver, QObject *parent)
             break;
         }
     });
-    connect(m_media, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
-        if (status != QMediaPlayer::EndOfMedia || m_state == State::Loading || m_state == State::Error) {
+    connect(deck.media, &QMediaPlayer::mediaStatusChanged, this, [this, &deck](QMediaPlayer::MediaStatus status) {
+        if (&deck != m_active || status != QMediaPlayer::EndOfMedia || m_state == State::Loading || m_state == State::Error) {
             return;
         }
-        // A listener may start the next track from finished(), and with a
-        // cached URL it can already be playing when we get back here.
-        const quint64 request = m_request;
+        // A listener may start the next track from finished(), and when it was
+        // preloaded it can already be playing when we get back here.
+        const quint64 plays = m_plays;
         Q_EMIT finished();
-        if (m_request == request) { // nobody started another track
+        if (m_plays == plays) { // nobody started another track
             setState(State::Idle);
         }
     });
-    connect(m_media, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &message) {
+    connect(deck.media, &QMediaPlayer::errorOccurred, this, [this, &deck](QMediaPlayer::Error, const QString &message) {
+        if (deck.videoId.isEmpty()) {
+            return;
+        }
         // Usually a stale or rejected URL (403): drop what the resolver
-        // remembers and try once more with fresh URLs.
-        if (!m_retried && !m_track.videoId.isEmpty()) {
-            m_resolver->invalidate(m_track.videoId);
-            load(true);
+        // remembers.
+        if (&deck != m_active) {
+            m_resolver->invalidate(deck.videoId);
+            clearStandby(); // play() will load it the normal way
+            return;
+        }
+        // Try once more with fresh URLs.
+        if (!m_retried) {
+            m_retried = true;
+            m_resolver->invalidate(deck.videoId);
+            setState(State::Loading);
+            load(deck, deck.videoId);
             return;
         }
         setState(State::Error, message);
@@ -76,72 +113,146 @@ Player::Player(StreamResolver *resolver, QObject *parent)
 
 void Player::play(const Track &track)
 {
+    ++m_plays;
     m_track = track;
     m_started = false;
+    m_retried = false;
+    m_nearEnd = false;
+
+    // Still resolving counts as preloaded: load() starts it when it is done.
+    const bool preloaded = !track.videoId.isEmpty() && m_standby->videoId == track.videoId
+        && (!m_standby->loaded.isValid() || !m_standby->loaded.hasExpired(PreloadMaxAgeMs));
+
+    setState(State::Loading); // before stopping, which would otherwise look like the end
+    if (preloaded) {
+        std::swap(m_active, m_standby);
+    }
+    clearStandby();
     Q_EMIT trackChanged();
-    load(false);
+    if (!preloaded) {
+        load(*m_active, track.videoId);
+        return;
+    }
+    Q_EMIT durationChanged();
+    Q_EMIT positionChanged();
+    if (m_active->loaded.isValid()) {
+        m_active->media->play();
+    }
 }
 
-void Player::load(bool isRetry)
+void Player::preload(const Track &track)
 {
-    m_retried = isRetry;
-    m_media->stop();
-    setState(State::Loading);
+    if (track.videoId.isEmpty()) {
+        return;
+    }
+    if (m_standby->videoId == track.videoId && (!m_standby->loaded.isValid() || !m_standby->loaded.hasExpired(PreloadMaxAgeMs))) {
+        return;
+    }
+    load(*m_standby, track.videoId);
+}
 
-    const quint64 request = ++m_request;
-    m_resolver->resolve(m_track.videoId).then(this, [this, request](const Result<StreamManifest> &manifest) {
-        if (request != m_request) {
-            return; // the user picked another track meanwhile
+void Player::load(Deck &deck, const QString &videoId)
+{
+    deck.videoId = videoId;
+    deck.loaded.invalidate();
+    const quint64 request = ++deck.request;
+    deck.media->stop();
+
+    m_resolver->resolve(videoId).then(this, [this, &deck, request](const Result<StreamManifest> &manifest) {
+        if (request != deck.request) {
+            return; // the deck was given something else meanwhile
         }
-        if (!manifest) {
-            setState(State::Error, manifest.error().message);
+        const auto stream = manifest ? manifest->pick(StreamManifest::Quality::High) : std::nullopt;
+        if (!stream) {
+            if (&deck == m_active) {
+                setState(State::Error, manifest ? u"No playable audio stream"_s : manifest.error().message);
+            } else {
+                clearStandby();
+            }
             return;
         }
-        const auto stream = manifest->pick(StreamManifest::Quality::High);
-        m_media->setSource(stream->url);
-        m_media->play();
+        deck.loaded.start();
+        // setSource() ignores the URL it already has, even if that one failed or
+        // its connection is long gone.
+        deck.media->setSource({});
+        deck.media->setSource(stream->url);
+        // The deck may have become the active one since the request.
+        if (&deck == m_active) {
+            deck.media->play();
+        }
     });
+}
+
+void Player::clearStandby()
+{
+    m_standby->videoId.clear();
+    m_standby->loaded.invalidate();
+    ++m_standby->request;
+    m_standby->media->stop();
+}
+
+void Player::checkNearEnd(qint64 position)
+{
+    const qint64 length = duration();
+    if (length <= 0 || m_state != State::Playing) {
+        return;
+    }
+    const bool nearNow = length - position <= NearEndMs;
+    if (nearNow && !m_nearEnd) {
+        m_nearEnd = true;
+        Q_EMIT nearEnd();
+    } else if (!nearNow) {
+        m_nearEnd = false;
+    }
 }
 
 void Player::togglePause()
 {
-    if (m_media->playbackState() == QMediaPlayer::PlayingState) {
-        m_media->pause();
-    } else if (!m_media->source().isEmpty()) {
-        m_media->play();
+    if (m_active->media->playbackState() == QMediaPlayer::PlayingState) {
+        m_active->media->pause();
+    } else if (!m_active->media->source().isEmpty()) {
+        m_active->media->play();
     }
 }
 
 void Player::stop()
 {
-    ++m_request;
-    m_media->stop();
+    ++m_plays;
+    ++m_active->request;
+    m_active->media->stop();
+    clearStandby();
     setState(State::Idle);
 }
 
 void Player::seek(qint64 positionMs)
 {
-    m_media->setPosition(positionMs);
+    m_active->media->setPosition(positionMs);
 }
 
 qint64 Player::position() const
 {
-    return m_media->position();
+    return m_active->media->position();
 }
 
 qint64 Player::duration() const
 {
-    return m_media->duration();
+    return m_active->media->duration();
 }
 
 float Player::volume() const
 {
-    return m_output->volume();
+    return m_active->output->volume();
 }
 
 void Player::setVolume(float volume)
 {
-    m_output->setVolume(volume);
+    if (qFuzzyCompare(volume, this->volume())) {
+        return;
+    }
+    for (Deck &deck : m_decks) {
+        deck.output->setVolume(volume);
+    }
+    Q_EMIT volumeChanged();
 }
 
 void Player::setState(State state, const QString &error)

@@ -27,6 +27,8 @@ public:
     int size() const { return int(m_order.size()); }
 
     const Track *current() const;
+    //! The track next() would move to, if any.
+    const Track *upcoming() const;
     bool hasNext() const { return m_position + 1 < size(); }
     bool hasPrevious() const { return m_position > 0; }
     //! Moves on; false (and no move) at the end.

@@ -1,0 +1,229 @@
+// The player on short local sound files: no network, no YouTube.
+
+#include "playback/Player.h"
+
+#include <QDataStream>
+#include <QFile>
+#include <QHash>
+#include <QPromise>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+using namespace Qt::StringLiterals;
+using namespace DarkMusic;
+
+namespace
+{
+
+void writeSilence(const QString &path, int ms)
+{
+    constexpr quint32 Rate = 8000;
+    const quint32 bytes = Rate * 2 * ms / 1000;
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QDataStream out(&file);
+    out.setByteOrder(QDataStream::LittleEndian);
+    out.writeRawData("RIFF", 4);
+    out << quint32(36 + bytes);
+    out.writeRawData("WAVEfmt ", 8);
+    out << quint32(16) << quint16(1) << quint16(1) << Rate << quint32(Rate * 2) << quint16(2) << quint16(16);
+    out.writeRawData("data", 4);
+    out << bytes;
+    file.write(QByteArray(bytes, '\0'));
+}
+
+//! Answers when told to, with local files as streams.
+class FakeResolver : public StreamResolver
+{
+public:
+    using Answer = Result<StreamManifest>;
+
+    QHash<QString, QUrl> urls;
+    QStringList resolved;
+    QStringList invalidated;
+    bool manual = false;
+    QList<std::pair<QString, std::shared_ptr<QPromise<Answer>>>> pending;
+
+    QFuture<Answer> resolve(const QString &videoId) override
+    {
+        resolved.append(videoId);
+        auto promise = std::make_shared<QPromise<Answer>>();
+        promise->start();
+        pending.append({videoId, promise});
+        const auto future = promise->future();
+        if (!manual) {
+            answer();
+        }
+        return future;
+    }
+    void invalidate(const QString &videoId) override
+    {
+        invalidated.append(videoId);
+    }
+    void answer()
+    {
+        for (const auto &[id, promise] : std::exchange(pending, {})) {
+            StreamManifest m;
+            m.videoId = id;
+            AudioStream s;
+            s.itag = 251;
+            s.codec = AudioStream::Codec::Opus;
+            s.url = urls.value(id);
+            m.audio = {s};
+            promise->addResult(Answer(m));
+            promise->finish();
+        }
+    }
+};
+
+Track track(const QString &id)
+{
+    Track t;
+    t.videoId = id;
+    t.title = id;
+    return t;
+}
+
+} // namespace
+
+class PlaybackTest : public QObject
+{
+    Q_OBJECT
+
+private:
+    QTemporaryDir m_dir;
+    std::unique_ptr<FakeResolver> m_resolver;
+    std::unique_ptr<Player> m_player;
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        writeSilence(m_dir.filePath(u"short.wav"_s), 700);
+        writeSilence(m_dir.filePath(u"long.wav"_s), 60'000);
+    }
+
+    void init()
+    {
+        m_resolver = std::make_unique<FakeResolver>();
+        m_resolver->urls[u"short"_s] = QUrl::fromLocalFile(m_dir.filePath(u"short.wav"_s));
+        m_resolver->urls[u"long"_s] = QUrl::fromLocalFile(m_dir.filePath(u"long.wav"_s));
+        m_resolver->urls[u"broken"_s] = QUrl::fromLocalFile(m_dir.filePath(u"missing.wav"_s));
+        m_player = std::make_unique<Player>(m_resolver.get());
+    }
+
+    void cleanup()
+    {
+        m_player.reset();
+        m_resolver.reset();
+    }
+
+    void movesToPreloadedTrack()
+    {
+        QSignalSpy started(m_player.get(), &Player::trackStarted);
+        QList<Player::State> states;
+        connect(m_player.get(), &Player::stateChanged, this, [&] {
+            states.append(m_player->state());
+        });
+        connect(m_player.get(), &Player::nearEnd, this, [this] {
+            m_player->preload(track(u"long"_s));
+        });
+        connect(m_player.get(), &Player::finished, this, [this] {
+            m_player->play(track(u"long"_s));
+        });
+
+        m_player->play(track(u"short"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(started.count(), 2, 5000);
+        QCOMPARE(m_player->title(), u"long"_s);
+        QCOMPARE(m_player->state(), Player::State::Playing);
+        QTRY_COMPARE(m_player->duration(), 60'000);
+        // Resolved once, ahead of time, and not again to play it.
+        QCOMPARE(m_resolver->resolved, (QStringList{u"short"_s, u"long"_s}));
+        QTest::qWait(300);
+        QCOMPARE(m_player->state(), Player::State::Playing);
+        QVERIFY(!states.contains(Player::State::Idle));
+    }
+
+    void playsWhilePreloadIsResolving()
+    {
+        m_player->play(track(u"long"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        m_resolver->manual = true;
+        m_player->preload(track(u"short"_s));
+        m_player->play(track(u"short"_s));
+        QCOMPARE(m_player->state(), Player::State::Loading);
+        m_resolver->answer();
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        QCOMPARE(m_player->title(), u"short"_s);
+        QCOMPARE(m_resolver->resolved.count(u"short"_s), 1);
+    }
+
+    void preloadForAnotherTrackIsDropped()
+    {
+        m_resolver->urls[u"other"_s] = m_resolver->urls[u"long"_s];
+        m_player->play(track(u"long"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        m_resolver->manual = true;
+        m_player->preload(track(u"short"_s));
+        m_player->play(track(u"other"_s));
+        m_resolver->answer(); // both; only the chosen one may play
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        QCOMPARE(m_player->title(), u"other"_s);
+        QTRY_COMPARE(m_player->duration(), 60'000);
+    }
+
+    void failedPreloadDoesNotDisturb()
+    {
+        m_player->play(track(u"long"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        m_player->preload(track(u"broken"_s));
+        QTRY_COMPARE(m_resolver->invalidated, QStringList{u"broken"_s});
+        QCOMPARE(m_player->state(), Player::State::Playing);
+
+        // Its URL works now: played the normal way.
+        m_resolver->urls[u"broken"_s] = m_resolver->urls[u"long"_s];
+        m_player->play(track(u"broken"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        QCOMPARE(m_resolver->resolved.count(u"broken"_s), 2);
+    }
+
+    void retriesOnceThenFails()
+    {
+        m_player->play(track(u"broken"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Error);
+        QCOMPARE(m_resolver->resolved.count(u"broken"_s), 2);
+    }
+
+    void nearEndAgainAfterSeekingBack()
+    {
+        QSignalSpy nearEnd(m_player.get(), &Player::nearEnd);
+        m_player->play(track(u"long"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        QTest::qWait(200);
+        QCOMPARE(nearEnd.count(), 0);
+        m_player->seek(50'000);
+        QTRY_COMPARE(nearEnd.count(), 1);
+        m_player->seek(5'000);
+        QTRY_VERIFY(m_player->position() < 10'000);
+        QTest::qWait(200);
+        m_player->seek(50'000);
+        QTRY_COMPARE(nearEnd.count(), 2);
+    }
+
+    void stopForgetsPreload()
+    {
+        m_player->play(track(u"long"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        m_resolver->manual = true;
+        m_player->preload(track(u"short"_s));
+        m_player->stop();
+        m_resolver->answer();
+        QTest::qWait(200);
+        QCOMPARE(m_player->state(), Player::State::Idle);
+    }
+};
+
+QTEST_GUILESS_MAIN(PlaybackTest)
+#include "playback_test.moc"

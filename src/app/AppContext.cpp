@@ -33,6 +33,11 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     connect(m_library, &Library::historyChanged, this, refreshHistory);
     connect(m_player, &Player::trackChanged, this, &AppContext::currentIsFavoriteChanged);
     connect(m_player, &Player::trackStarted, m_library, &Library::recordPlay);
+    connect(m_player, &Player::nearEnd, this, [this] {
+        if (const Track *next = m_queue.upcoming()) {
+            m_player->preload(*next);
+        }
+    });
     connect(m_player, &Player::finished, this, [this] {
         if (m_queue.next()) {
             playCurrent();

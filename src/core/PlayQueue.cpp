@@ -44,6 +44,11 @@ const Track *PlayQueue::current() const
     return m_position >= 0 && m_position < size() ? &m_tracks.at(m_order.at(m_position)) : nullptr;
 }
 
+const Track *PlayQueue::upcoming() const
+{
+    return hasNext() ? &m_tracks.at(m_order.at(m_position + 1)) : nullptr;
+}
+
 bool PlayQueue::next()
 {
     if (!hasNext()) {

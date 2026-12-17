@@ -25,3 +25,7 @@ add_executable(app_test app_test.cpp
 target_include_directories(app_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(app_test PRIVATE darkmusic_storage Qt6::Qml Qt6::Test)
 add_test(NAME app_test COMMAND app_test)
+
+add_executable(playback_test playback_test.cpp)
+target_link_libraries(playback_test PRIVATE darkmusic_playback Qt6::Test)
+add_test(NAME playback_test COMMAND playback_test)
