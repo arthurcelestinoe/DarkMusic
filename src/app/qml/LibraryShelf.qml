@@ -79,7 +79,8 @@ ColumnLayout {
 
                     Image {
                         anchors.fill: parent
-                        source: card.thumbnail
+                        // Songs saved by older versions have tiny covers.
+                        source: App.coverAtSize(card.thumbnail, 360)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                     }

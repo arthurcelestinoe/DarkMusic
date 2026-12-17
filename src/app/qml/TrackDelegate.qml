@@ -19,6 +19,8 @@ Controls.ItemDelegate {
     required property url thumbnail
     required property bool favorite
     property bool removable: false
+    //! The row of the queue that is playing.
+    property bool current: false
 
     signal removeRequested()
 
@@ -69,6 +71,8 @@ Controls.ItemDelegate {
 
             Controls.Label {
                 text: trackRow.title
+                font.bold: trackRow.current
+                color: trackRow.current ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }

@@ -161,4 +161,10 @@ src/cli/         Command-line tool for the backend.
 - **InnerTube:** without `visitorData`, the player endpoint answers with a
   bot check. IOS client URLs fail past ~512 KiB without a PO token. The
   resolver probes the last bytes of the stream to catch that.
-- **Open issue:** on Android, seeking stalls playback.
+- **Throttled streams:** YouTube serves a request without a range at about
+  30 KB/s. Android's MediaPlayer sends no `Range` header from position 0, so
+  `PlayerResponse.cpp` puts `range=0-` in the URL. Test speed without a `Range`
+  header (`curl` with one is always fast).
+- **Seeking in WebM on Android** reads the file up to the target:
+  `MatroskaExtractor` only uses the index of files with video. It is quick
+  only as long as the download is.

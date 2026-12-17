@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QUrlQuery>
 
 #include <algorithm>
 
@@ -22,6 +23,21 @@ static AudioStream::Codec codecOf(const QString &mimeType)
         return AudioStream::Codec::Aac;
     }
     return AudioStream::Codec::Other;
+}
+
+// YouTube serves a request without a range at about 30 KB/s, barely faster than
+// the music plays. Android's MediaPlayer sends no Range header when it starts at
+// the beginning, so ask for the range in the URL. A Range header still works on
+// top of it.
+static QUrl unthrottled(const QString &url)
+{
+    QUrl result(url);
+    QUrlQuery query(result);
+    if (!query.hasQueryItem(u"range"_s)) {
+        query.addQueryItem(u"range"_s, u"0-"_s);
+        result.setQuery(query);
+    }
+    return result;
 }
 
 Result<StreamManifest> parsePlayerResponse(const QByteArray &json, const QString &source)
@@ -64,7 +80,7 @@ Result<StreamManifest> parsePlayerResponse(const QByteArray &json, const QString
         stream.bitrate = format[u"bitrate"_s].toInt();
         stream.contentLength = format[u"contentLength"_s].toString().toLongLong();
         stream.loudnessDb = loudness;
-        stream.url = QUrl(url);
+        stream.url = unthrottled(url);
         manifest.audio.append(std::move(stream));
     }
 

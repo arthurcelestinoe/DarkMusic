@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <utility>
 
 namespace DarkMusic
 {
@@ -39,6 +40,23 @@ void PlayQueue::clear()
     start({}, -1, false);
 }
 
+void PlayQueue::setShuffled(bool shuffle, QRandomGenerator *random)
+{
+    if (shuffle != m_shuffled) {
+        start(std::exchange(m_tracks, {}), m_order.value(m_position, -1), shuffle, random);
+    }
+}
+
+TrackList PlayQueue::inPlayOrder() const
+{
+    TrackList result;
+    result.reserve(m_order.size());
+    for (const int index : m_order) {
+        result.append(m_tracks.at(index));
+    }
+    return result;
+}
+
 const Track *PlayQueue::current() const
 {
     return m_position >= 0 && m_position < size() ? &m_tracks.at(m_order.at(m_position)) : nullptr;
@@ -64,6 +82,15 @@ bool PlayQueue::previous()
         return false;
     }
     --m_position;
+    return true;
+}
+
+bool PlayQueue::jumpTo(int position)
+{
+    if (position < 0 || position >= size()) {
+        return false;
+    }
+    m_position = position;
     return true;
 }
 

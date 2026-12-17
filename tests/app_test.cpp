@@ -1,10 +1,13 @@
-// What the UI does with playlists, on an in-memory library.
+// What the UI does with playlists and the queue, on an in-memory library.
 
+#include "FakeAudio.h"
+#include "app/AppContext.h"
 #include "app/PlaylistManager.h"
 #include "storage/Database.h"
 #include "storage/SqliteLibrary.h"
 
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -19,6 +22,15 @@ Track track(const QString &id)
     t.title = u"Title "_s + id;
     return t;
 }
+
+class NoProvider : public MusicProvider
+{
+public:
+    QFuture<Result<TrackList>> searchSongs(const QString &) override
+    {
+        return QtFuture::makeReadyValueFuture(Result<TrackList>(TrackList{}));
+    }
+};
 
 QString ids(const TrackList &tracks)
 {
@@ -121,6 +133,60 @@ private Q_SLOTS:
         QSignalSpy failed(&manager, &PlaylistManager::failed);
         manager.undoRemoveTrack();
         QCOMPARE(failed.count(), 1);
+    }
+
+    void queueRepeatAndShuffle()
+    {
+        QTemporaryDir dir;
+        writeSilence(dir.filePath(u"short.wav"_s), 600);
+        writeSilence(dir.filePath(u"long.wav"_s), 60'000);
+        FakeResolver resolver;
+        resolver.urls[u"a"_s] = QUrl::fromLocalFile(dir.filePath(u"short.wav"_s));
+        for (const QString &id : {u"b"_s, u"c"_s, u"d"_s}) {
+            resolver.urls[id] = QUrl::fromLocalFile(dir.filePath(u"long.wav"_s));
+        }
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        NoProvider provider;
+        Player player(&resolver);
+        AppContext app(&provider, &library, &player);
+        QSignalSpy started(&player, &Player::trackStarted);
+        TrackListModel list(&library);
+        list.setTracks({track(u"a"_s), track(u"b"_s), track(u"c"_s), track(u"d"_s)});
+
+        // Repeats until turned off, then moves on. Only the first time counts as
+        // a play.
+        QSignalSpy recorded(&library, &Library::historyChanged);
+        app.setRepeatTrack(true);
+        app.play(&list, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(started.count(), 3, 8000);
+        QCOMPARE(player.currentTrack().videoId, u"a"_s);
+        QCOMPARE(recorded.count(), 1);
+        app.setRepeatTrack(false);
+        QTRY_COMPARE_WITH_TIMEOUT(player.currentTrack().videoId, u"b"_s, 5000);
+        QCOMPARE(app.queuePosition(), 1);
+        QTRY_COMPARE(recorded.count(), 2);
+
+        // Moving within the queue keeps it, shuffled or not.
+        app.setShuffled(true);
+        QCOMPARE(player.currentTrack().videoId, u"b"_s);
+        QCOMPARE(app.queuePosition(), 0);
+        const QString order = ids(app.queue()->tracks());
+        QCOMPARE(order.size(), 4);
+        app.play(app.queue(), 2);
+        QCOMPARE(player.currentTrack().videoId, order.mid(2, 1));
+        QCOMPARE(ids(app.queue()->tracks()), order);
+        app.setShuffled(false);
+        QCOMPARE(ids(app.queue()->tracks()), u"abcd"_s);
+        QCOMPARE(app.queue()->trackAt(app.queuePosition())->videoId, player.currentTrack().videoId);
+
+        // Play after a stop starts the track again.
+        player.stop();
+        app.playPause();
+        QTRY_COMPARE(player.state(), Player::State::Playing);
+        app.playPause();
+        QTRY_COMPARE(player.state(), Player::State::Paused);
     }
 };
 

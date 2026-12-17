@@ -10,7 +10,7 @@ using namespace Qt::StringLiterals;
 namespace DarkMusic
 {
 
-// How long before the end the next track is wanted. Android takes 6 to 8 s to
+// How long before the end the next track is wanted. Android takes about 3 s to
 // open a stream on good Wi-Fi; this leaves room for worse, and is short enough
 // for the idle connection to survive.
 static constexpr qint64 NearEndMs = 30'000;
@@ -85,6 +85,7 @@ void Player::setUpDeck(Deck &deck)
         const quint64 plays = m_plays;
         Q_EMIT finished();
         if (m_plays == plays) { // nobody started another track
+            m_nearEnd = false;
             setState(State::Idle);
         }
     });
@@ -221,6 +222,7 @@ void Player::stop()
     ++m_active->request;
     m_active->media->stop();
     clearStandby();
+    m_nearEnd = false;
     setState(State::Idle);
 }
 

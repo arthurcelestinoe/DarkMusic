@@ -18,12 +18,14 @@ add_test(NAME platform_test COMMAND platform_test)
 # The app is an executable, so its testable classes are compiled in again.
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Qml)
 add_executable(app_test app_test.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/AppContext.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistListModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistManager.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/SearchModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/TrackListModel.cpp
 )
 target_include_directories(app_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(app_test PRIVATE darkmusic_storage Qt6::Qml Qt6::Test)
+target_link_libraries(app_test PRIVATE darkmusic_storage darkmusic_playback Qt6::Qml Qt6::Test)
 add_test(NAME app_test COMMAND app_test)
 
 add_executable(playback_test playback_test.cpp)

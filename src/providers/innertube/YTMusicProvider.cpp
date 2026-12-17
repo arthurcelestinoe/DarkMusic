@@ -68,4 +68,9 @@ QFuture<Result<TrackList>> YTMusicProvider::searchSongs(const QString &query)
         });
 }
 
+QUrl YTMusicProvider::coverAtSize(const QUrl &cover, int size) const
+{
+    return coverUrl(cover.toString(QUrl::FullyEncoded), size);
+}
+
 } // namespace DarkMusic::InnerTube

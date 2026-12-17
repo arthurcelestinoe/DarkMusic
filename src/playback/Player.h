@@ -47,6 +47,8 @@ public:
     void setVolume(float volume);
 
     const Track &currentTrack() const { return m_track; }
+    //! nearEnd() was emitted and still holds.
+    bool isNearEnd() const { return m_nearEnd; }
 
     void play(const Track &track);
     //! Gets a track ready so that a play() of it soon after starts at once.

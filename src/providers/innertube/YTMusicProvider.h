@@ -19,6 +19,7 @@ public:
     explicit YTMusicProvider(QNetworkAccessManager *network, QObject *parent = nullptr);
 
     QFuture<Result<TrackList>> searchSongs(const QString &query) override;
+    QUrl coverAtSize(const QUrl &cover, int size) const override;
 
 private:
     QNetworkRequest request(QStringView endpoint) const;

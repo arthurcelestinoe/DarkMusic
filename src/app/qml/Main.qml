@@ -15,6 +15,7 @@ Kirigami.ApplicationWindow {
     // Pages live for the whole session, so the search text and scroll
     // positions survive switching between them.
     function showPage(page) {
+        hideNowPlaying();
         if (pageStack.depth === 1 && pageStack.currentItem === page) {
             return;
         }
@@ -25,6 +26,7 @@ Kirigami.ApplicationWindow {
     // Opens a page on top of the library, so that "back" returns there, also
     // when it comes from a drawer shortcut.
     function openFromLibrary(page) {
+        hideNowPlaying();
         if (pageStack.currentItem === page) {
             return;
         }
@@ -41,6 +43,29 @@ Kirigami.ApplicationWindow {
         if (pageStack.currentItem !== playlistPage) {
             pageStack.pop(playlistsPage);
             pageStack.push(playlistPage);
+        }
+    }
+
+    // The now-playing page is a layer: it covers the pages without touching them.
+    readonly property bool nowPlayingVisible: pageStack.layers.depth > 1
+
+    function showNowPlaying() {
+        if (!nowPlayingVisible) {
+            pageStack.layers.push(nowPlayingComponent);
+        }
+    }
+
+    function hideNowPlaying() {
+        if (nowPlayingVisible) {
+            pageStack.layers.pop();
+        }
+    }
+
+    Component {
+        id: nowPlayingComponent
+
+        NowPlayingPage {
+            onMinimizeRequested: root.hideNowPlaying()
         }
     }
 
@@ -120,6 +145,8 @@ Kirigami.ApplicationWindow {
         collapsible: true
         collapsed: !root.wideScreen
         showHeaderWhenCollapsed: true
+        // Its button would float over the now-playing page.
+        handleVisible: !root.nowPlayingVisible && modal
 
         actions: [
             Kirigami.Action {
@@ -237,13 +264,22 @@ Kirigami.ApplicationWindow {
     readonly property real systemBarHeight: SafeArea.margins.bottom
 
     footer: ColumnLayout {
+        id: windowFooter
         spacing: 0
+
+        // Kirigami moves the footer left by the width of the sidebar, as if it
+        // were inside contentItem. Where Qt puts it in the window itself, that
+        // pushes it off the edge, so move it back.
+        transform: Translate {
+            x: windowFooter.parent === root.contentItem ? 0 : -windowFooter.x
+        }
 
         PlayerBar {
             id: playerBar
             Layout.fillWidth: true
-            visible: App.player.state !== Player.Idle
+            visible: App.player.state !== Player.Idle && !root.nowPlayingVisible
             systemBarHeight: root.systemBarHeight
+            onExpandRequested: root.showNowPlaying()
         }
 
         // Without the player bar, still keep the content clear of the system bar.

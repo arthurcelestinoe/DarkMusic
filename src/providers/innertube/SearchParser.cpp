@@ -28,10 +28,10 @@ int parseDuration(QStringView text)
     return parts >= 2 ? seconds : -1;
 }
 
-QUrl coverUrl(const QString &url)
+QUrl coverUrl(const QString &url, int size)
 {
-    static const QRegularExpression size(u"=w\\d+-h\\d+(?=-|$)"_s);
-    return QUrl(QString(url).replace(size, u"=w360-h360"_s));
+    static const QRegularExpression pattern(u"=w\\d+-h\\d+(?=-|$)"_s);
+    return QUrl(QString(url).replace(pattern, u"=w%1-h%1"_s.arg(size)));
 }
 
 // The page layout (tabs, shelves, "top result" cards) changes often; the item

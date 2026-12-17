@@ -38,7 +38,12 @@ class AppContext : public QObject
     Q_PROPERTY(bool currentIsFavorite READ currentIsFavorite NOTIFY currentIsFavoriteChanged)
     Q_PROPERTY(bool hasNext READ hasNext NOTIFY queueChanged)
     Q_PROPERTY(bool hasPrevious READ hasPrevious NOTIFY queueChanged)
-    Q_PROPERTY(bool shuffled READ shuffled NOTIFY queueChanged)
+    Q_PROPERTY(bool shuffled READ shuffled WRITE setShuffled NOTIFY queueChanged)
+    //! Plays the current track over and over. next() and previous() still move.
+    Q_PROPERTY(bool repeatTrack READ repeatTrack WRITE setRepeatTrack NOTIFY repeatTrackChanged)
+    //! What is playing, in play order. play() on it moves within the queue.
+    Q_PROPERTY(TrackListModel *queue READ queue CONSTANT)
+    Q_PROPERTY(int queuePosition READ queuePosition NOTIFY queueChanged)
 
 public:
     AppContext(DarkMusic::MusicProvider *provider, DarkMusic::Library *library, DarkMusic::Player *player, QObject *parent = nullptr);
@@ -56,14 +61,24 @@ public:
     bool hasNext() const { return m_queue.hasNext(); }
     bool hasPrevious() const { return m_queue.hasPrevious(); }
     bool shuffled() const { return m_queue.isShuffled(); }
+    void setShuffled(bool shuffled);
+    bool repeatTrack() const { return m_repeatTrack; }
+    void setRepeatTrack(bool repeat);
+    TrackListModel *queue() const { return m_queueModel; }
+    int queuePosition() const { return m_queue.position(); }
 
-    //! Plays `row`, then the rest of the list.
+    //! Plays `row`, then the rest of the list, shuffled if that is on.
     Q_INVOKABLE void play(TrackListModel *model, int row);
     //! Plays the whole list, from the top or shuffled.
     Q_INVOKABLE void playAll(TrackListModel *model, bool shuffle);
+    //! Pauses or resumes; after the end or an error, plays the track again.
+    Q_INVOKABLE void playPause();
     Q_INVOKABLE void next();
     //! Back to the start of the track, or to the previous one if near its start.
     Q_INVOKABLE void previous();
+
+    //! `cover` at about `size` pixels, to ask for no more than is shown.
+    Q_INVOKABLE QUrl coverAtSize(const QUrl &cover, int size) const;
 
     Q_INVOKABLE void toggleFavorite(TrackListModel *model, int row);
     Q_INVOKABLE void toggleCurrentFavorite();
@@ -74,14 +89,17 @@ public:
 Q_SIGNALS:
     void currentIsFavoriteChanged();
     void queueChanged();
+    void repeatTrackChanged();
     //! A favourite was removed by the user; undoRemoveFavorite() can restore it.
     void favoriteRemoved(const QString &title);
 
 private:
     void setFavorite(const DarkMusic::Track &track, bool favorite);
     void startQueue(const DarkMusic::TrackList &tracks, int row, bool shuffle);
-    void playCurrent();
+    void playCurrent(bool repeating = false);
+    void preloadUpcoming();
 
+    DarkMusic::MusicProvider *m_provider;
     DarkMusic::Library *m_library;
     DarkMusic::Player *m_player;
     SearchModel *m_search;
@@ -90,6 +108,9 @@ private:
     TrackListModel *m_mostPlayed;
     PlaylistManager *m_playlists;
     DarkMusic::PlayQueue m_queue;
+    TrackListModel *m_queueModel;
+    bool m_repeatTrack = false;
+    bool m_repeating = false; //!< playing again by itself, not by request
     struct Removed {
         DarkMusic::Track track;
         QDateTime addedAt;

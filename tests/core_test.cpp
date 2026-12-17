@@ -5,6 +5,8 @@
 #include <QRandomGenerator>
 #include <QTest>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 using namespace DarkMusic;
 
@@ -61,6 +63,46 @@ private Q_SLOTS:
             QCOMPARE(queue.current()->videoId, expected);
         }
         QVERIFY(!queue.hasNext());
+    }
+
+    void shuffleWhilePlaying()
+    {
+        PlayQueue queue;
+        QRandomGenerator random(7);
+        queue.start(tracks(u"abcdef"_s), 2, false);
+        queue.setShuffled(true, &random);
+        QVERIFY(queue.isShuffled());
+        QCOMPARE(queue.current()->videoId, u"c"_s); // keeps playing
+        QCOMPARE(queue.position(), 0);
+        QString order = playOrder(queue);
+        std::ranges::sort(order);
+        QCOMPARE(order, u"abcdef"_s); // and all the others follow
+
+        QVERIFY(queue.jumpTo(3));
+        const QString current = queue.current()->videoId;
+        queue.setShuffled(false);
+        QCOMPARE(queue.current()->videoId, current);
+        QCOMPARE(queue.position(), u"abcdef"_s.indexOf(current));
+
+        PlayQueue empty;
+        empty.setShuffled(true);
+        QVERIFY(!empty.current());
+    }
+
+    void jumpAndList()
+    {
+        PlayQueue queue;
+        QRandomGenerator random(7);
+        queue.start(tracks(u"abcdef"_s), 0, true, &random);
+        const TrackList order = queue.inPlayOrder();
+        QCOMPARE(order.size(), 6);
+        for (int i : {4, 1, 5}) {
+            QVERIFY(queue.jumpTo(i));
+            QCOMPARE(queue.current()->videoId, order.at(i).videoId);
+        }
+        QVERIFY(!queue.jumpTo(6));
+        QVERIFY(!queue.jumpTo(-1));
+        QCOMPARE(queue.position(), 5);
     }
 
     void straightOrder()

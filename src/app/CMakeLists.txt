@@ -35,6 +35,8 @@ qt_add_qml_module(darkmusic
         qml/LibraryTile.qml
         qml/Main.qml
         qml/SearchPage.qml
+        qml/NowPlayingPage.qml
+        qml/PlayPauseButton.qml
         qml/PlayerBar.qml
         qml/PlaylistNameDialog.qml
         qml/PlaylistRow.qml
@@ -83,6 +85,9 @@ if(ANDROID)
         media-skip-backward
         media-skip-forward
         media-playlist-shuffle
+        media-playlist-repeat-song
+        go-down-symbolic
+        view-media-playlist-symbolic
         edit-undo
         application-menu
         go-previous

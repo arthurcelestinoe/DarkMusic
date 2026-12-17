@@ -16,7 +16,7 @@ Result<TrackList> parseSongSearch(const QByteArray &json);
 int parseDuration(QStringView text);
 
 //! Search results only offer covers up to 120 px. Google's image server takes
-//! the size from the URL, so ask for one that also suits the larger cards.
-QUrl coverUrl(const QString &url);
+//! the size from the URL; the default also suits the larger cards.
+QUrl coverUrl(const QString &url, int size = 360);
 
 } // namespace DarkMusic::InnerTube

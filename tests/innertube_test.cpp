@@ -42,6 +42,9 @@ private Q_SLOTS:
         QVERIFY(manifest.has_value());
         QCOMPARE(manifest->videoId, u"abc"_s);
         QCOMPARE(manifest->audio.size(), 2); // video and ciphered streams dropped
+        for (const AudioStream &stream : manifest->audio) {
+            QVERIFY(stream.url.query().endsWith(u"range=0-"_s)); // or YouTube throttles it
+        }
         QCOMPARE(manifest->audio.first().itag, 140); // sorted by bitrate
         QCOMPARE(manifest->expiresAt.toSecsSinceEpoch(), 1800000000);
         QCOMPARE(manifest->audio.last().codec, AudioStream::Codec::Opus);
@@ -98,6 +101,8 @@ private Q_SLOTS:
         QCOMPARE(coverUrl(u"https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"_s),
                  QUrl(u"https://yt3.googleusercontent.com/abc=w360-h360-l90-rj"_s));
         // Other hosts use fixed file names: left alone.
+        QCOMPARE(coverUrl(u"https://yt3.googleusercontent.com/abc=w360-h360-l90-rj"_s, 720),
+                 QUrl(u"https://yt3.googleusercontent.com/abc=w720-h720-l90-rj"_s));
         QCOMPARE(coverUrl(u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_s), QUrl(u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_s));
     }
 
