@@ -41,18 +41,23 @@ std::optional<CatalogItem::Kind> kindOf(const QString &browseId)
     if (browseId.startsWith(u"UC"_s)) {
         return CatalogItem::Kind::Artist;
     }
+    if (browseId.startsWith(u"VL"_s)) {
+        return CatalogItem::Kind::Playlist;
+    }
     return std::nullopt;
 }
 
-// "Album • Daft Punk • 2013" -> "Album · Daft Punk · 2013". Artists drop the
-// leading "Artist": where they are listed, that goes without saying.
+// "Album • Daft Punk • 2013" -> "Album · Daft Punk · 2013". Artists and
+// playlists drop the leading "Artist" or "Playlist": where they are listed,
+// that goes without saying. Albums keep it: it tells them from singles and EPs.
 QString subtitleOf(const QJsonValue &runs, CatalogItem::Kind kind)
 {
     QString text;
     const QJsonArray list = runs.toArray();
     for (qsizetype i = 0; i < list.size(); ++i) {
         const QString run = list.at(i)[u"text"_s].toString();
-        if (i == 0 && kind == CatalogItem::Kind::Artist && run == u"Artist"_s) {
+        if (i == 0
+            && ((kind == CatalogItem::Kind::Artist && run == u"Artist"_s) || (kind == CatalogItem::Kind::Playlist && run == u"Playlist"_s))) {
             ++i; // and the separator after it
             continue;
         }
@@ -184,6 +189,15 @@ Result<PlaylistPage> parsePlaylistPage(const QByteArray &json)
     // The first page has the rows under "contents", later ones under
     // "onResponseReceivedActions"; both end with the continuation, if any.
     PlaylistPage page;
+    // Only on the first page.
+    const QJsonObject header = findFirst(*doc, u"musicResponsiveHeaderRenderer");
+    if (!header.isEmpty()) {
+        page.playlist.title = runsText(at(header, u"title.runs"));
+        page.playlist.author = at(header, u"facepile.avatarStackViewModel.text.content").toString();
+        page.playlist.description = runsText(at(header, u"description.musicDescriptionShelfRenderer.description.runs"));
+        page.playlist.info = subtitleOf(at(header, u"secondSubtitle.runs"), CatalogItem::Kind::Album);
+        page.playlist.thumbnail = largestThumbnail(at(header, u"thumbnail.musicThumbnailRenderer.thumbnail.thumbnails"));
+    }
     for (const QJsonObject &row : findAll(*doc, u"musicResponsiveListItemRenderer")) {
         if (auto track = parseListItem(row)) {
             page.tracks.append(std::move(*track));

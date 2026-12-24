@@ -10,6 +10,8 @@
 #include <QNetworkAccessManager>
 #include <QPromise>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 namespace DarkMusic::InnerTube
@@ -22,6 +24,11 @@ namespace
 constexpr auto SongsFilter = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
 constexpr auto AlbumsFilter = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
 constexpr auto ArtistsFilter = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
+// Playlists come in two filters (ytmusicapi "featured_playlists" and
+// "community_playlists"): YouTube Music's own, and users'.
+constexpr auto FeaturedPlaylistsFilter = "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=";
+constexpr auto CommunityPlaylistsFilter = "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU=";
+constexpr qsizetype FeaturedPlaylistsFirst = 3;
 // Enough for any artist's songs (a few hundred); bounds a list that never ends.
 constexpr int MaxPlaylistPages = 20;
 constexpr auto UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -79,11 +86,25 @@ QFuture<Result<TrackList>> YTMusicProvider::searchSongs(const QString &query)
 
 QFuture<Result<CatalogItemList>> YTMusicProvider::searchCatalog(const QString &query, CatalogItem::Kind kind)
 {
+    if (kind == CatalogItem::Kind::Playlist) {
+        return searchPlaylists(query);
+    }
     const auto filter = kind == CatalogItem::Kind::Album ? AlbumsFilter : ArtistsFilter;
     return post(u"search", {{u"query"_s, query}, {u"params"_s, QString::fromLatin1(filter)}})
         .then(this, [kind](const Result<QByteArray> &body) -> Result<CatalogItemList> {
             return body.and_then([kind](const QByteArray &json) {
                 return parseCatalogSearch(json, kind);
+            });
+        });
+}
+
+QFuture<Result<Track>> YTMusicProvider::track(const QString &videoId)
+{
+    // What the app does on playing a song; /player knows only the channel.
+    return post(u"next", {{u"videoId"_s, videoId}, {u"isAudioOnly"_s, true}})
+        .then(this, [videoId](const Result<QByteArray> &body) -> Result<Track> {
+            return body.and_then([&videoId](const QByteArray &json) {
+                return parseWatchNext(json, videoId);
             });
         });
 }
@@ -106,17 +127,59 @@ QFuture<Result<Artist>> YTMusicProvider::artist(const QString &id)
     });
 }
 
+QFuture<Result<CatalogItemList>> YTMusicProvider::searchPlaylists(const QString &query)
+{
+    const auto search = [this, &query](const char *filter) {
+        return post(u"search", {{u"query"_s, query}, {u"params"_s, QString::fromLatin1(filter)}}).then(this, [](const Result<QByteArray> &body) {
+            return body.and_then([](const QByteArray &json) {
+                return parseCatalogSearch(json, CatalogItem::Kind::Playlist);
+            });
+        });
+    };
+    // Both under way at once; merged when both are done.
+    QFuture<Result<CatalogItemList>> community = search(CommunityPlaylistsFilter);
+    return search(FeaturedPlaylistsFilter)
+        .then(this,
+              [this, community](const Result<CatalogItemList> &featured) mutable {
+                  return community.then(this, [featured](const Result<CatalogItemList> &community) -> Result<CatalogItemList> {
+                      if (!featured && !community) {
+                          return community;
+                      }
+                      // The service's best few first ("Presenting Daft Punk"), then users'.
+                      // It sometimes sends a dozen more of its own, mostly loosely related
+                      // ("Summer Party"): those go last, not before users' "Best of...".
+                      const CatalogItemList own = featured.value_or(CatalogItemList{});
+                      const qsizetype top = std::min(own.size(), FeaturedPlaylistsFirst);
+                      CatalogItemList items = own.first(top);
+                      const auto append = [&items](const CatalogItemList &more) {
+                          for (const CatalogItem &item : more) {
+                              if (std::none_of(items.cbegin(), items.cend(), [&item](const CatalogItem &other) {
+                                      return other.id == item.id;
+                                  })) {
+                                  items.append(item);
+                              }
+                          }
+                      };
+                      append(community.value_or(CatalogItemList{}));
+                      append(own.sliced(top));
+                      return items;
+                  });
+              })
+        .unwrap();
+}
+
 struct YTMusicProvider::PlaylistFetch {
-    QPromise<Result<TrackList>> promise;
-    TrackList tracks;
+    QPromise<Result<CatalogPlaylist>> promise;
+    CatalogPlaylist playlist;
     int pages = 0;
 };
 
-QFuture<Result<TrackList>> YTMusicProvider::playlistTracks(const QString &id)
+QFuture<Result<CatalogPlaylist>> YTMusicProvider::playlist(const QString &id)
 {
     auto fetch = std::make_shared<PlaylistFetch>();
+    fetch->playlist.id = id;
     fetch->promise.start();
-    QFuture<Result<TrackList>> future = fetch->promise.future();
+    QFuture<Result<CatalogPlaylist>> future = fetch->promise.future();
     fetchPlaylistPage({{u"browseId"_s, id}}, std::move(fetch));
     return future;
 }
@@ -127,16 +190,21 @@ void YTMusicProvider::fetchPlaylistPage(QJsonObject body, std::shared_ptr<Playli
         const auto page = response.and_then(parsePlaylistPage);
         if (!page) {
             // Half a list would pass for all of it: fail instead.
-            fetch->promise.addResult(Result<TrackList>(std::unexpected(page.error())));
+            fetch->promise.addResult(Result<CatalogPlaylist>(std::unexpected(page.error())));
             fetch->promise.finish();
             return;
         }
-        fetch->tracks.append(page->tracks);
+        if (fetch->pages == 0) {
+            const QString id = fetch->playlist.id;
+            fetch->playlist = page->playlist;
+            fetch->playlist.id = id;
+        }
+        fetch->playlist.tracks.append(page->tracks);
         if (!page->continuation.isEmpty() && ++fetch->pages < MaxPlaylistPages) {
             fetchPlaylistPage({{u"continuation"_s, page->continuation}}, fetch);
             return;
         }
-        fetch->promise.addResult(Result<TrackList>(std::move(fetch->tracks)));
+        fetch->promise.addResult(Result<CatalogPlaylist>(std::move(fetch->playlist)));
         fetch->promise.finish();
     });
 }

@@ -107,6 +107,19 @@ void TrackListModel::setTracks(TrackList tracks)
     Q_EMIT countChanged();
 }
 
+bool TrackListModel::moveTrack(int from, int to)
+{
+    const int size = int(m_tracks.size());
+    if (from < 0 || from >= size || to < 0 || to >= size || from == to) {
+        return false;
+    }
+    // Qt counts the destination before the move: one past `to` when moving down.
+    beginMoveRows({}, from, from, {}, to > from ? to + 1 : to);
+    m_tracks.move(from, to);
+    endMoveRows();
+    return true;
+}
+
 int TrackListModel::totalDuration() const
 {
     int total = 0;

@@ -55,16 +55,18 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    // Album and artist pages are made for each visit and stack up: an album, its
-    // artist, another album... "Back" walks through them.
+    // Album, artist and playlist pages are made for each visit and stack up: an
+    // album, its artist, another album... "Back" walks through them.
     function openCatalog(kind, itemId, title) {
         hideNowPlaying();
         const current = pageStack.currentItem;
-        if (current && (current.albumId === itemId || current.artistId === itemId)) {
+        if (current && (current.albumId === itemId || current.artistId === itemId || current.playlistId === itemId)) {
             return; // "go to artist" from that artist's own page
         }
         if (kind === "album") {
             pageStack.push(albumPageComponent, {albumId: itemId, initialTitle: title});
+        } else if (kind === "playlist") {
+            pageStack.push(catalogPlaylistPageComponent, {playlistId: itemId, initialTitle: title});
         } else {
             pageStack.push(artistPageComponent, {artistId: itemId, initialTitle: title});
         }
@@ -78,6 +80,20 @@ Kirigami.ApplicationWindow {
     }
 
     Component {
+        id: catalogPlaylistPageComponent
+        CatalogPlaylistPage {
+            onSavedPlaylistRequested: id => root.openLibraryPlaylist(id)
+        }
+    }
+
+    //! A playlist of the library, from elsewhere: there as if opened from the
+    //! library, so that "back" leads to its other playlists.
+    function openLibraryPlaylist(id) {
+        openFromLibrary(playlistsPage);
+        openPlaylist(id);
+    }
+
+    Component {
         id: artistPageComponent
         ArtistPage {
             onOpenRequested: (kind, itemId, title) => root.openCatalog(kind, itemId, title)
@@ -88,7 +104,7 @@ Kirigami.ApplicationWindow {
     //! All of an artist's songs (ArtistDetails.songsId).
     function openSongs(songsId, name) {
         hideNowPlaying();
-        const details = App.songs(songsId);
+        const details = App.catalogPlaylist(songsId);
         pageStack.push(songsPageComponent, {details: details, tracks: details.tracks, title: i18n("Songs by %1", name)});
     }
 
@@ -96,7 +112,7 @@ Kirigami.ApplicationWindow {
         id: songsPageComponent
         TrackListPage {
             // Kept here: the page is what keeps it alive.
-            property SongListDetails details
+            property CatalogPlaylistDetails details
             busy: details?.busy ?? false
             errorString: details?.errorString ?? ""
             onRetryRequested: details.reload()
@@ -172,6 +188,9 @@ Kirigami.ApplicationWindow {
         }
         function onTrackRemoved(title, playlist) {
             root.showPassiveNotification(i18n("Removed “%1” from %2", title, playlist), "long", i18n("Undo"), () => App.playlists.undoRemoveTrack());
+        }
+        function onSorted(playlist) {
+            root.showPassiveNotification(i18n("Sorted %1", playlist), "long", i18n("Undo"), () => App.playlists.undoSort());
         }
         function onFailed() {
             root.showPassiveNotification(i18n("The playlist could not be changed"));
@@ -335,9 +354,44 @@ Kirigami.ApplicationWindow {
             tracks: App.playlists.openTracks
             emptyText: i18n("This playlist is empty")
             removable: true
+            reorderable: true
             onRemoveRequested: row => App.playlists.removeTrack(row)
+            onMoveRequested: (from, to) => App.playlists.moveTrack(from, to)
+            onMoveFinished: App.playlists.finishMove()
 
             actions: [
+                // For good: the order chosen replaces the one made by hand
+                // (which "Undo" brings back).
+                Kirigami.Action {
+                    text: i18n("Sort")
+                    icon.name: "view-sort"
+                    enabled: App.playlists.openTracks.count > 1
+
+                    Kirigami.Action {
+                        text: i18n("Title, A to Z")
+                        onTriggered: App.playlists.sortOpen("title", false)
+                    }
+                    Kirigami.Action {
+                        text: i18n("Title, Z to A")
+                        onTriggered: App.playlists.sortOpen("title", true)
+                    }
+                    Kirigami.Action {
+                        text: i18n("Duration, shortest first")
+                        onTriggered: App.playlists.sortOpen("duration", false)
+                    }
+                    Kirigami.Action {
+                        text: i18n("Duration, longest first")
+                        onTriggered: App.playlists.sortOpen("duration", true)
+                    }
+                    Kirigami.Action {
+                        text: i18n("Date added, oldest first")
+                        onTriggered: App.playlists.sortOpen("added", false)
+                    }
+                    Kirigami.Action {
+                        text: i18n("Date added, newest first")
+                        onTriggered: App.playlists.sortOpen("added", true)
+                    }
+                },
                 Kirigami.Action {
                     text: i18n("Rename")
                     icon.name: "edit-rename"

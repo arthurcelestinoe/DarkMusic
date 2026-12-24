@@ -40,6 +40,7 @@ qt_add_qml_module(darkmusic
         qml/AlbumPage.qml
         qml/ArtistPage.qml
         qml/CatalogDelegate.qml
+        qml/CatalogPlaylistPage.qml
         qml/CatalogShelf.qml
         qml/CollectionPage.qml
         qml/LibraryPage.qml
@@ -54,6 +55,7 @@ qt_add_qml_module(darkmusic
         qml/PlaylistRow.qml
         qml/PlaylistsPage.qml
         qml/TrackDelegate.qml
+        qml/TrackMenu.qml
         qml/TrackListPage.qml
 )
 
@@ -110,6 +112,9 @@ if(ANDROID)
         sidebar-collapse
         sidebar-expand
         view-refresh
+        document-save
+        view-sort
+        handle-sort
     )
     # The manifest carries the app id and version: generate it, then hand the
     # generated directory (manifest + resources) to androiddeployqt.

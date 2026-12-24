@@ -5,7 +5,8 @@ import org.kde.kirigami as Kirigami
 import DarkMusic
 
 // A titled row of covers that scrolls sideways. Clicking one plays the list
-// from there; "See all" opens the full page.
+// from there, a long press (or right click) opens the song's menu; "See all"
+// opens the full page.
 ColumnLayout {
     id: shelf
 
@@ -43,6 +44,15 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
+    Component {
+        id: menuComponent
+        TrackMenu {
+            listModel: shelf.tracks
+            row: -1
+            videoId: ""
+        }
+    }
+
     ListView {
         id: covers
 
@@ -58,6 +68,7 @@ ColumnLayout {
             id: card
 
             required property int index
+            required property string videoId
             required property string title
             required property string artists
             required property url thumbnail
@@ -65,6 +76,15 @@ ColumnLayout {
             width: shelf.coverSize + leftPadding + rightPadding
             padding: Kirigami.Units.smallSpacing
             onClicked: App.play(shelf.tracks, index)
+            onPressAndHold: openMenu()
+            function openMenu() {
+                menuComponent.createObject(card, {row: card.index, videoId: card.videoId}).popup();
+            }
+
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: card.openMenu()
+            }
             Accessible.name: i18nc("song, artists", "%1, %2", title, artists)
 
             contentItem: ColumnLayout {

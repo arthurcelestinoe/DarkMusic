@@ -45,12 +45,23 @@ public:
     //! Puts back the last track removed, where it was.
     Q_INVOKABLE void undoRemoveTrack();
 
+    //! Moves a track of the open playlist while the user drags it: shown at
+    //! once, saved by finishMove() when they let go.
+    Q_INVOKABLE void moveTrack(int from, int to);
+    Q_INVOKABLE void finishMove();
+    //! Sorts the open playlist for good: by "title", "duration" or "added".
+    Q_INVOKABLE void sortOpen(const QString &by, bool descending);
+    //! Puts back the order the last sort replaced.
+    Q_INVOKABLE void undoSort();
+
 Q_SIGNALS:
     void openNameChanged();
     void choiceRequested();
     void trackAdded(const QString &title, const QString &playlist);
     void trackAlreadyThere(const QString &title, const QString &playlist);
     void trackRemoved(const QString &title, const QString &playlist);
+    //! undoSort() can put the previous order back.
+    void sorted(const QString &playlist);
     void failed();
 
 private:
@@ -68,4 +79,12 @@ private:
         int position;
     };
     std::optional<Removed> m_lastRemoved;
+    //! The drag in progress: where the track was and where it is now.
+    int m_moveFrom = -1;
+    int m_moveTo = -1;
+    struct Unsorted {
+        qint64 playlistId;
+        QList<qint64> order;
+    };
+    std::optional<Unsorted> m_lastUnsorted;
 };

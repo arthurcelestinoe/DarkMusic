@@ -10,13 +10,13 @@
 namespace DarkMusic
 {
 
-//! An album or artist as listed in search results and on artist pages: enough
-//! to show it and to open it.
+//! An album, artist or playlist as listed in search results and on artist
+//! pages: enough to show it and to open it.
 struct CatalogItem {
-    enum class Kind { Album, Artist };
+    enum class Kind { Album, Artist, Playlist };
 
     Kind kind = Kind::Album;
-    QString id; //!< the service's id, for MusicProvider::album() or artist()
+    QString id; //!< the service's id, for MusicProvider::album(), artist() or playlist()
     QString title;
     QString subtitle; //!< ready to show, e.g. "Album · Daft Punk · 2013"
     QUrl thumbnail;
@@ -49,10 +49,23 @@ struct Artist {
     QString description;
     QUrl thumbnail;
     TrackList topSongs;
-    //! Where all the artist's songs are, for MusicProvider::playlistTracks().
+    //! Where all the artist's songs are, for MusicProvider::playlist().
     //! Empty if the service offers no such list.
     QString songsId;
     QList<Shelf> shelves;
+};
+
+//! A playlist of the service: its editors' or a user's. Not one of the
+//! library's (Playlist).
+struct CatalogPlaylist {
+    QString id;
+    QString title;
+    QString author; //!< "YouTube Music", or the user who made it
+    QString description;
+    //! Ready to show, e.g. "25 songs · 1 hour, 49 minutes".
+    QString info;
+    QUrl thumbnail;
+    TrackList tracks;
 };
 
 } // namespace DarkMusic

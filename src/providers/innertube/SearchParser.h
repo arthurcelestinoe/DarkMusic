@@ -19,6 +19,10 @@ Result<TrackList> parseSongSearch(const QByteArray &json);
 //! artist pages. Nothing for rows that are not playable songs.
 std::optional<Track> parseListItem(const QJsonObject &item);
 
+//! The song `videoId` as listed in a /next response (its "up next" queue),
+//! with the links to its artists and album.
+Result<Track> parseWatchNext(const QByteArray &json, const QString &videoId);
+
 //! The last (largest) of a `thumbnails` array, through coverUrl().
 QUrl largestThumbnail(const QJsonValue &thumbnails);
 

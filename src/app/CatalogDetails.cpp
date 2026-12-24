@@ -81,18 +81,37 @@ void ArtistDetails::load()
     });
 }
 
-SongListDetails::SongListDetails(MusicProvider *provider, Library *library, const QString &id, QObject *parent)
+CatalogPlaylistDetails::CatalogPlaylistDetails(MusicProvider *provider, Library *library, const QString &id, QObject *parent)
     : CatalogDetails(provider, id, parent)
+    , m_library(library)
     , m_tracks(new TrackListModel(library, this))
 {
+    if (m_library) {
+        // The copy may be deleted from the library meanwhile.
+        connect(m_library, &Library::playlistsChanged, this, &CatalogPlaylistDetails::savedIdChanged);
+    }
     reload();
 }
 
-void SongListDetails::load()
+qint64 CatalogPlaylistDetails::savedId() const
 {
-    m_provider->playlistTracks(m_id).then(this, [this](const Result<TrackList> &result) {
+    return m_library ? m_library->playlistIdForRemote(m_id).value_or(0) : 0;
+}
+
+qint64 CatalogPlaylistDetails::saveToLibrary()
+{
+    if (!m_library || busy() || !errorString().isEmpty()) {
+        return 0; // nothing loaded to save
+    }
+    return m_library->importPlaylist(m_id, m_playlist.title, m_playlist.description, m_playlist.tracks).value_or(0);
+}
+
+void CatalogPlaylistDetails::load()
+{
+    m_provider->playlist(m_id).then(this, [this](const Result<CatalogPlaylist> &result) {
         if (result) {
-            m_tracks->setTracks(*result);
+            m_playlist = *result;
+            m_tracks->setTracks(m_playlist.tracks);
         }
         finish(result ? QString() : result.error().message);
     });

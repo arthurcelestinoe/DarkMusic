@@ -1,0 +1,124 @@
+{
+ "contents": {
+  "singleColumnMusicWatchNextResultsRenderer": {
+   "tabbedRenderer": {
+    "watchNextTabbedResultsRenderer": {
+     "tabs": [
+      {
+       "tabRenderer": {
+        "content": {
+         "musicQueueRenderer": {
+          "content": {
+           "playlistPanelRenderer": {
+            "contents": [
+             {
+              "playlistPanelVideoRenderer": {
+               "title": {
+                "runs": [
+                 {
+                  "text": "O Que Essa Moça Fez Aqui"
+                 }
+                ]
+               },
+               "longBylineText": {
+                "runs": [
+                 {
+                  "text": "João Carreiro",
+                  "navigationEndpoint": {
+                   "browseEndpoint": {
+                    "browseId": "UCdUeFoQAOsoPiC70MNOHfjw",
+                    "browseEndpointContextSupportedConfigs": {
+                     "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                     }
+                    }
+                   }
+                  }
+                 },
+                 {
+                  "text": " • "
+                 },
+                 {
+                  "text": "Coletânea - Só As Antigas - Relembrando As Minhas Composições",
+                  "navigationEndpoint": {
+                   "browseEndpoint": {
+                    "browseId": "MPREb_2XgFnWHye4Y",
+                    "browseEndpointContextSupportedConfigs": {
+                     "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                     }
+                    }
+                   }
+                  }
+                 },
+                 {
+                  "text": " • "
+                 },
+                 {
+                  "text": "2017"
+                 }
+                ]
+               },
+               "thumbnail": {
+                "thumbnails": [
+                 {
+                  "url": "https://yt3.googleusercontent.com/KXyNVe4xkoh-UT4-GtkJOw3Y7zv8gc8nciCUVxH4kTYW4ArQuGsATyptvgTOQBzxoCdHtGilmdm6-axCuQ=w60-h60-l90-rj",
+                  "width": 60,
+                  "height": 60
+                 },
+                 {
+                  "url": "https://yt3.googleusercontent.com/KXyNVe4xkoh-UT4-GtkJOw3Y7zv8gc8nciCUVxH4kTYW4ArQuGsATyptvgTOQBzxoCdHtGilmdm6-axCuQ=w120-h120-l90-rj",
+                  "width": 120,
+                  "height": 120
+                 },
+                 {
+                  "url": "https://yt3.googleusercontent.com/KXyNVe4xkoh-UT4-GtkJOw3Y7zv8gc8nciCUVxH4kTYW4ArQuGsATyptvgTOQBzxoCdHtGilmdm6-axCuQ=w180-h180-l90-rj",
+                  "width": 180,
+                  "height": 180
+                 },
+                 {
+                  "url": "https://yt3.googleusercontent.com/KXyNVe4xkoh-UT4-GtkJOw3Y7zv8gc8nciCUVxH4kTYW4ArQuGsATyptvgTOQBzxoCdHtGilmdm6-axCuQ=w226-h226-l90-rj",
+                  "width": 226,
+                  "height": 226
+                 },
+                 {
+                  "url": "https://yt3.googleusercontent.com/KXyNVe4xkoh-UT4-GtkJOw3Y7zv8gc8nciCUVxH4kTYW4ArQuGsATyptvgTOQBzxoCdHtGilmdm6-axCuQ=w302-h302-l90-rj",
+                  "width": 302,
+                  "height": 302
+                 },
+                 {
+                  "url": "https://yt3.googleusercontent.com/KXyNVe4xkoh-UT4-GtkJOw3Y7zv8gc8nciCUVxH4kTYW4ArQuGsATyptvgTOQBzxoCdHtGilmdm6-axCuQ=w544-h544-l90-rj",
+                  "width": 544,
+                  "height": 544
+                 }
+                ]
+               },
+               "lengthText": {
+                "runs": [
+                 {
+                  "text": "3:45"
+                 }
+                ],
+                "accessibility": {
+                 "accessibilityData": {
+                  "label": "3 minutes, 45 seconds"
+                 }
+                }
+               },
+               "videoId": "iQiYni9iBKk",
+               "selected": true
+              }
+             }
+            ]
+           }
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

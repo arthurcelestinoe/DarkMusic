@@ -3,6 +3,7 @@
 #include <QQmlEngine>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <utility>
 
 using namespace DarkMusic;
@@ -18,6 +19,7 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     , m_search(new SearchModel(provider, library, this))
     , m_albumSearch(new CatalogSearchModel(provider, CatalogItem::Kind::Album, this))
     , m_artistSearch(new CatalogSearchModel(provider, CatalogItem::Kind::Artist, this))
+    , m_playlistSearch(new CatalogSearchModel(provider, CatalogItem::Kind::Playlist, this))
     , m_favorites(new TrackListModel(library, this))
     , m_history(new TrackListModel(library, this))
     , m_mostPlayed(new TrackListModel(library, this))
@@ -38,7 +40,15 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     connect(m_library, &Library::favoritesChanged, this, &AppContext::currentIsFavoriteChanged);
     connect(m_library, &Library::historyChanged, this, refreshHistory);
     connect(m_player, &Player::trackChanged, this, &AppContext::currentIsFavoriteChanged);
-    connect(m_player, &Player::trackChanged, this, &AppContext::currentTrackLinksChanged);
+    connect(m_player, &Player::trackChanged, this, [this] {
+        Q_EMIT currentTrackLinksChanged();
+        findLinks(m_player->currentTrack());
+    });
+    connect(this, &AppContext::trackLinksFound, this, [this](const QString &videoId) {
+        if (m_player->currentTrack().videoId == videoId) {
+            Q_EMIT currentTrackLinksChanged();
+        }
+    });
     connect(m_player, &Player::trackStarted, this, [this](const Track &track) {
         // One song on repeat all day would otherwise lead "most played".
         if (!m_repeating) {
@@ -156,9 +166,9 @@ ArtistDetails *AppContext::artist(const QString &id)
     return details;
 }
 
-SongListDetails *AppContext::songs(const QString &id)
+CatalogPlaylistDetails *AppContext::catalogPlaylist(const QString &id)
 {
-    auto *details = new SongListDetails(m_provider, m_library, id);
+    auto *details = new CatalogPlaylistDetails(m_provider, m_library, id);
     QQmlEngine::setObjectOwnership(details, QQmlEngine::JavaScriptOwnership);
     return details;
 }
@@ -180,15 +190,61 @@ QVariantList linksOf(const Track &track)
 }
 }
 
+namespace
+{
+bool hasLinks(const Track &track)
+{
+    return !track.albumId.isEmpty() || std::any_of(track.artistIds.cbegin(), track.artistIds.cend(), [](const QString &id) {
+        return !id.isEmpty();
+    });
+}
+}
+
+QVariantList AppContext::linksFor(const Track &track) const
+{
+    if (hasLinks(track)) {
+        return linksOf(track);
+    }
+    return m_foundLinks.value(track.videoId);
+}
+
 QVariantList AppContext::trackLinks(TrackListModel *model, int row) const
 {
     const Track *track = model ? model->trackAt(row) : nullptr;
-    return track ? linksOf(*track) : QVariantList();
+    return track ? linksFor(*track) : QVariantList();
 }
 
 QVariantList AppContext::currentTrackLinks() const
 {
-    return linksOf(m_player->currentTrack());
+    return linksFor(m_player->currentTrack());
+}
+
+void AppContext::findTrackLinks(TrackListModel *model, int row)
+{
+    if (const Track *track = model ? model->trackAt(row) : nullptr) {
+        findLinks(*track);
+    }
+}
+
+void AppContext::findLinks(const Track &track)
+{
+    const QString videoId = track.videoId;
+    if (videoId.isEmpty() || hasLinks(track) || m_foundLinks.contains(videoId) || m_findingLinks.contains(videoId)) {
+        return;
+    }
+    m_findingLinks.insert(videoId);
+    m_provider->track(videoId).then(this, [this, videoId](const Result<Track> &found) {
+        m_findingLinks.remove(videoId);
+        if (!found) {
+            return; // offline, say: try again next time
+        }
+        // Even none: a video of no artist (an upload) stays without.
+        m_foundLinks.insert(videoId, linksOf(*found));
+        if (hasLinks(*found)) {
+            m_library->updateTrack(*found);
+        }
+        Q_EMIT trackLinksFound(videoId);
+    });
 }
 
 QUrl AppContext::coverAtSize(const QUrl &cover, int size) const

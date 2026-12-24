@@ -167,12 +167,24 @@ TrackList SqliteLibrary::favorites() const
     return queryTracks(u"SELECT %1 FROM favorites f JOIN tracks t USING (video_id) ORDER BY f.added_at DESC"_s.arg(TrackColumns), {});
 }
 
+bool SqliteLibrary::updateTrack(const Track &track)
+{
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"SELECT 1 FROM tracks WHERE video_id = ?"_s);
+    query.addBindValue(track.videoId);
+    if (!exec(query) || !query.next()) {
+        return false;
+    }
+    query.finish();
+    return upsertTrack(track);
+}
+
 // --- Playlists
 
 PlaylistList SqliteLibrary::queryPlaylists(const QString &where, const QVariantList &bindings) const
 {
     QSqlQuery query(m_database->connection());
-    query.prepare(u"SELECT p.id, p.name, p.description, p.created_at, p.updated_at,"
+    query.prepare(u"SELECT p.id, p.name, p.description, p.created_at, p.updated_at, p.remote_id,"
                   " COUNT(e.id), COALESCE(SUM(t.duration), 0),"
                   " (SELECT t1.thumbnail FROM playlist_entries e1 JOIN tracks t1 USING (video_id)"
                   "  WHERE e1.playlist_id = p.id ORDER BY e1.position LIMIT 1)"
@@ -192,9 +204,10 @@ PlaylistList SqliteLibrary::queryPlaylists(const QString &where, const QVariantL
             p.description = query.value(2).toString();
             p.createdAt = fromMsecs(query.value(3));
             p.updatedAt = fromMsecs(query.value(4));
-            p.trackCount = query.value(5).toInt();
-            p.durationSeconds = query.value(6).toInt();
-            p.thumbnail = QUrl(query.value(7).toString());
+            p.remoteId = query.value(5).toString();
+            p.trackCount = query.value(6).toInt();
+            p.durationSeconds = query.value(7).toInt();
+            p.thumbnail = QUrl(query.value(8).toString());
             result.append(p);
         }
     }
@@ -313,6 +326,64 @@ bool SqliteLibrary::addToPlaylist(qint64 id, const TrackList &tracks)
     return true;
 }
 
+std::optional<qint64> SqliteLibrary::playlistIdForRemote(const QString &remoteId) const
+{
+    if (remoteId.isEmpty()) {
+        return std::nullopt;
+    }
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"SELECT id FROM playlists WHERE remote_id = ?"_s);
+    query.addBindValue(remoteId);
+    if (exec(query) && query.next()) {
+        return query.value(0).toLongLong();
+    }
+    return std::nullopt;
+}
+
+std::optional<qint64> SqliteLibrary::importPlaylist(const QString &remoteId, const QString &name, const QString &description, const TrackList &tracks)
+{
+    const QString trimmed = name.trimmed();
+    if (remoteId.isEmpty() || trimmed.isEmpty()) {
+        return std::nullopt;
+    }
+    // One transaction: a copy is either all there or not at all.
+    Transaction transaction(m_database->connection());
+    const qint64 t = now();
+    std::optional<qint64> id = playlistIdForRemote(remoteId);
+    if (id) {
+        if (!run(u"DELETE FROM playlist_entries WHERE playlist_id = ?"_s, {*id})) {
+            return std::nullopt;
+        }
+    } else {
+        QSqlQuery query(m_database->connection());
+        query.prepare(u"INSERT INTO playlists (name, description, created_at, updated_at, remote_id) VALUES (?, ?, ?, ?, ?)"_s);
+        for (const QVariant &value : QVariantList{trimmed, text(description), t, t, remoteId}) {
+            query.addBindValue(value);
+        }
+        if (!exec(query)) {
+            return std::nullopt;
+        }
+        id = query.lastInsertId().toLongLong();
+    }
+    int position = 0;
+    for (const Track &track : tracks) {
+        if (track.videoId.isEmpty()) {
+            continue;
+        }
+        if (!upsertTrack(track)
+            || !run(u"INSERT INTO playlist_entries (playlist_id, position, video_id, added_at) VALUES (?, ?, ?, ?)"_s,
+                    {*id, position++, track.videoId, t})) {
+            return std::nullopt;
+        }
+    }
+    if (!touchPlaylist(*id) || !transaction.commit()) {
+        return std::nullopt;
+    }
+    Q_EMIT playlistChanged(*id);
+    Q_EMIT playlistsChanged();
+    return id;
+}
+
 bool SqliteLibrary::removeFromPlaylist(qint64 id, int position)
 {
     if (position < 0 || position >= playlistSize(id)) {
@@ -360,6 +431,144 @@ bool SqliteLibrary::movePlaylistTrack(qint64 id, int from, int to)
         Q_EMIT playlistsChanged();
     }
     return ok;
+}
+
+namespace
+{
+//! A title as people sort it: "É" as "E", "a" as "A". Not QCollator: without
+//! ICU (Android) it puts accented letters after "z".
+QString titleKey(const QString &title)
+{
+    QString key;
+    for (const QChar c : title.normalized(QString::NormalizationForm_KD)) {
+        if (c.category() != QChar::Mark_NonSpacing) {
+            key.append(c);
+        }
+    }
+    return key.toCaseFolded();
+}
+
+//! Keys of titleKey() with runs of digits compared by value: "2" before "10".
+//! Not QCollator's numeric mode: some of its backends ignore it.
+int compareTitles(QStringView a, QStringView b)
+{
+    qsizetype i = 0;
+    qsizetype j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (a[i].isDigit() && b[j].isDigit()) {
+            const qsizetype startA = i;
+            const qsizetype startB = j;
+            while (i < a.size() && a[i].isDigit()) {
+                ++i;
+            }
+            while (j < b.size() && b[j].isDigit()) {
+                ++j;
+            }
+            // Leading zeros aside, the longer number is the larger.
+            QStringView numberA = a.sliced(startA, i - startA);
+            QStringView numberB = b.sliced(startB, j - startB);
+            while (numberA.size() > 1 && numberA.front() == u'0') {
+                numberA = numberA.sliced(1);
+            }
+            while (numberB.size() > 1 && numberB.front() == u'0') {
+                numberB = numberB.sliced(1);
+            }
+            if (numberA.size() != numberB.size()) {
+                return numberA.size() < numberB.size() ? -1 : 1;
+            }
+            if (const int c = numberA.compare(numberB); c != 0) {
+                return c;
+            }
+            continue;
+        }
+        if (a[i] != b[j]) {
+            return a[i] < b[j] ? -1 : 1;
+        }
+        ++i;
+        ++j;
+    }
+    return int(a.size() - i > 0) - int(b.size() - j > 0);
+}
+}
+
+QList<qint64> SqliteLibrary::playlistOrder(qint64 id) const
+{
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"SELECT id FROM playlist_entries WHERE playlist_id = ? ORDER BY position"_s);
+    query.addBindValue(id);
+    QList<qint64> entries;
+    if (exec(query)) {
+        while (query.next()) {
+            entries.append(query.value(0).toLongLong());
+        }
+    }
+    return entries;
+}
+
+bool SqliteLibrary::setPlaylistOrder(qint64 id, const QList<qint64> &entries)
+{
+    QList<qint64> current = playlistOrder(id);
+    QList<qint64> wanted = entries;
+    std::ranges::sort(current);
+    std::ranges::sort(wanted);
+    if (current != wanted || !playlist(id)) {
+        return false; // changed meanwhile: an entry added or removed
+    }
+    Transaction transaction(m_database->connection());
+    for (qsizetype i = 0; i < entries.size(); ++i) {
+        if (!run(u"UPDATE playlist_entries SET position = ? WHERE id = ?"_s, {int(i), entries.at(i)})) {
+            return false;
+        }
+    }
+    if (!touchPlaylist(id) || !transaction.commit()) {
+        return false;
+    }
+    Q_EMIT playlistChanged(id);
+    Q_EMIT playlistsChanged();
+    return true;
+}
+
+bool SqliteLibrary::sortPlaylist(qint64 id, PlaylistOrder order, Qt::SortOrder direction)
+{
+    struct Entry {
+        qint64 id;
+        QString title;
+        int duration;
+        qint64 addedAt;
+    };
+    QList<Entry> entries;
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"SELECT e.id, t.title, t.duration, e.added_at FROM playlist_entries e JOIN tracks t USING (video_id)"
+                  " WHERE e.playlist_id = ? ORDER BY e.position"_s);
+    query.addBindValue(id);
+    if (!exec(query)) {
+        return false;
+    }
+    while (query.next()) {
+        entries.append({query.value(0).toLongLong(), titleKey(query.value(1).toString()), query.value(2).toInt(), query.value(3).toLongLong()});
+    }
+    query.finish();
+
+    const auto less = [&](const Entry &a, const Entry &b) {
+        switch (order) {
+        case PlaylistOrder::Title:
+            return compareTitles(a.title, b.title) < 0;
+        case PlaylistOrder::Duration:
+            return a.duration < b.duration;
+        case PlaylistOrder::Added:
+            // Added together (a saved playlist): in the order they were added.
+            return a.addedAt < b.addedAt || (a.addedAt == b.addedAt && a.id < b.id);
+        }
+        return false;
+    };
+    std::ranges::stable_sort(entries, [&](const Entry &a, const Entry &b) {
+        return direction == Qt::AscendingOrder ? less(a, b) : less(b, a);
+    });
+    QList<qint64> ids;
+    for (const Entry &entry : std::as_const(entries)) {
+        ids.append(entry.id);
+    }
+    return setPlaylistOrder(id, ids);
 }
 
 // --- History

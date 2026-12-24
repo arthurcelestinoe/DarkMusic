@@ -4,14 +4,14 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import DarkMusic
 
-// Songs, albums or artists, one tab each. A tab searches the current query when
+// Songs, albums, artists or playlists, one tab each. A tab searches the current query when
 // it is opened, so only what is looked at costs a request.
 Kirigami.ScrollablePage {
     id: page
 
     //! The last query accepted.
     property string query
-    readonly property var models: [App.search, App.albumSearch, App.artistSearch]
+    readonly property var models: [App.search, App.albumSearch, App.artistSearch, App.playlistSearch]
     // tabs.onCurrentIndexChanged can run before this binding is updated: the
     // functions it calls index `models` themselves.
     readonly property var current: models[tabs.currentIndex]
@@ -47,7 +47,7 @@ Kirigami.ScrollablePage {
             Kirigami.SearchField {
                 id: searchField
                 Layout.fillWidth: true
-                placeholderText: i18n("Songs, albums, artists…")
+                placeholderText: i18n("Songs, albums, artists, playlists…")
                 autoAccept: false
                 // No auto-focus on phones: it pops the keyboard and makes Qt probe the
                 // clipboard, which Android reports to the user as a paste.
@@ -80,6 +80,9 @@ Kirigami.ScrollablePage {
                 }
                 Controls.TabButton {
                     text: i18n("Artists")
+                }
+                Controls.TabButton {
+                    text: i18n("Playlists")
                 }
             }
         }

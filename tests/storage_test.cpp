@@ -33,6 +33,16 @@ Track track(const QString &id)
     return t;
 }
 
+//! "a b c": the tracks' ids in order.
+QString ids(const TrackList &tracks)
+{
+    QStringList result;
+    for (const Track &t : tracks) {
+        result.append(t.videoId);
+    }
+    return result.join(u' ');
+}
+
 StreamManifest manifest(const QString &id, const QDateTime &expires)
 {
     StreamManifest m;
@@ -243,6 +253,91 @@ private Q_SLOTS:
         const Track old = library.favorites().first();
         QVERIFY(old.albumId.isEmpty());
         QCOMPARE(old.artistIds, QStringList{QString()});
+    }
+
+    void sortsPlaylists()
+    {
+        SqliteLibrary library(m_db.get());
+        const auto id = library.createPlaylist(u"Mixed"_s);
+        QVERIFY(id);
+        const auto song = [](const QString &id, const QString &title, int duration) {
+            Track t = track(id);
+            t.title = title;
+            t.durationSeconds = duration;
+            return t;
+        };
+        // Added in two goes; "b" twice.
+        QVERIFY(library.addToPlaylist(*id, {song(u"b"_s, u"élan"_s, 300), song(u"c"_s, u"Track 10"_s, 100)}));
+        QTest::qWait(5); // a later added_at
+        QVERIFY(library.addToPlaylist(*id, {song(u"a"_s, u"Zebra"_s, 200), song(u"d"_s, u"track 2"_s, 300)}));
+        QVERIFY(library.addToPlaylist(*id, {song(u"b"_s, u"élan"_s, 300)}));
+        const auto order = [&] {
+            return ids(library.playlistTracks(*id));
+        };
+        QCOMPARE(order(), u"b c a d b"_s);
+        const QList<qint64> manual = library.playlistOrder(*id);
+
+        // Accents and case aside, numbers by value: "élan", "Track 2", "Track 10".
+        QVERIFY(library.sortPlaylist(*id, PlaylistOrder::Title, Qt::AscendingOrder));
+        QCOMPARE(order(), u"b b d c a"_s);
+        QVERIFY(library.sortPlaylist(*id, PlaylistOrder::Title, Qt::DescendingOrder));
+        QCOMPARE(order(), u"a c d b b"_s);
+        // Equal durations keep their order.
+        QVERIFY(library.sortPlaylist(*id, PlaylistOrder::Duration, Qt::AscendingOrder));
+        QCOMPARE(order(), u"c a d b b"_s);
+        QVERIFY(library.sortPlaylist(*id, PlaylistOrder::Duration, Qt::DescendingOrder));
+        QCOMPARE(order(), u"d b b a c"_s);
+        QVERIFY(library.sortPlaylist(*id, PlaylistOrder::Added, Qt::DescendingOrder));
+        QCOMPARE(order(), u"b d a c b"_s);
+        QVERIFY(library.sortPlaylist(*id, PlaylistOrder::Added, Qt::AscendingOrder));
+        QCOMPARE(order(), u"b c a d b"_s);
+
+        // Undo puts back exactly what was, repeats included.
+        QVERIFY(library.sortPlaylist(*id, PlaylistOrder::Title, Qt::AscendingOrder));
+        QVERIFY(library.setPlaylistOrder(*id, manual));
+        QCOMPARE(library.playlistOrder(*id), manual);
+        // Not over a changed playlist.
+        QVERIFY(library.removeFromPlaylist(*id, 0));
+        QVERIFY(!library.setPlaylistOrder(*id, manual));
+        QVERIFY(!library.sortPlaylist(12345, PlaylistOrder::Title, Qt::AscendingOrder));
+    }
+
+    void importsPlaylistsOfTheService()
+    {
+        SqliteLibrary library(m_db.get());
+        QVERIFY(!library.playlistIdForRemote(u"VLx"_s));
+
+        const auto id = library.importPlaylist(u"VLx"_s, u"Presenting Daft Punk"_s, u"Hits."_s, {track(u"a"_s), track(u"b"_s)});
+        QVERIFY(id);
+        QCOMPARE(library.playlistIdForRemote(u"VLx"_s), id);
+        const auto saved = library.playlist(*id);
+        QVERIFY(saved);
+        QCOMPARE(saved->name, u"Presenting Daft Punk"_s);
+        QCOMPARE(saved->description, u"Hits."_s);
+        QCOMPARE(saved->remoteId, u"VLx"_s);
+        QCOMPARE(library.playlistTracks(*id).size(), 2);
+
+        // A copy: the user may rename it; saving again only brings the tracks
+        // up to date.
+        QVERIFY(library.updatePlaylist(*id, u"Mine now"_s, {}));
+        QSignalSpy changed(&library, &Library::playlistChanged);
+        QCOMPARE(library.importPlaylist(u"VLx"_s, u"Presenting Daft Punk"_s, {}, {track(u"c"_s)}), id);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(library.playlists().size(), 1);
+        QCOMPARE(library.playlist(*id)->name, u"Mine now"_s);
+        const TrackList tracks = library.playlistTracks(*id);
+        QCOMPARE(tracks.size(), 1);
+        QCOMPARE(tracks.first().videoId, u"c"_s);
+
+        // The user's own playlists have none.
+        const auto own = library.createPlaylist(u"Own"_s);
+        QVERIFY(library.playlist(*own)->remoteId.isEmpty());
+        QVERIFY(!library.importPlaylist(QString(), u"No id"_s, {}, {}));
+
+        // Deleted, it can be saved anew.
+        QVERIFY(library.deletePlaylist(*id));
+        QVERIFY(!library.playlistIdForRemote(u"VLx"_s));
+        QVERIFY(library.importPlaylist(u"VLx"_s, u"Presenting Daft Punk"_s, {}, {track(u"a"_s)}));
     }
 
     void tracksKeepTheirLinks()

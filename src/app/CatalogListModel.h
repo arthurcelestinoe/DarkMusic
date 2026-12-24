@@ -5,7 +5,8 @@
 #include <QAbstractListModel>
 #include <QtQmlIntegration>
 
-//! Albums and artists for QML: search results, or a shelf of an artist page.
+//! Albums, artists and playlists for QML: search results, or a shelf of an
+//! artist page.
 class CatalogListModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -15,7 +16,7 @@ class CatalogListModel : public QAbstractListModel
 
 public:
     enum Role {
-        KindRole = Qt::UserRole + 1, //!< "album" or "artist"
+        KindRole = Qt::UserRole + 1, //!< "album", "artist" or "playlist"
         ItemIdRole,
         TitleRole,
         SubtitleRole,

@@ -16,6 +16,7 @@ public:
     void setFavorite(const Track &track, bool favorite, const QDateTime &addedAt = {}) override;
     QDateTime favoriteAddedAt(const QString &videoId) const override;
     TrackList favorites() const override;
+    bool updateTrack(const Track &track) override;
 
     PlaylistList playlists() const override;
     std::optional<Playlist> playlist(qint64 id) const override;
@@ -26,6 +27,11 @@ public:
     bool addToPlaylist(qint64 id, const TrackList &tracks) override;
     bool removeFromPlaylist(qint64 id, int position) override;
     bool movePlaylistTrack(qint64 id, int from, int to) override;
+    bool sortPlaylist(qint64 id, DarkMusic::PlaylistOrder order, Qt::SortOrder direction) override;
+    QList<qint64> playlistOrder(qint64 id) const override;
+    bool setPlaylistOrder(qint64 id, const QList<qint64> &entries) override;
+    std::optional<qint64> importPlaylist(const QString &remoteId, const QString &name, const QString &description, const TrackList &tracks) override;
+    std::optional<qint64> playlistIdForRemote(const QString &remoteId) const override;
 
     void recordPlay(const Track &track) override;
     TrackList recentlyPlayed(int limit = 100) const override;

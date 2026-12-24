@@ -13,12 +13,17 @@ Kirigami.ScrollablePage {
     property string emptyText
     //! Rows offer to be taken off the list; the page asks with removeRequested().
     property bool removable: false
+    //! Rows can be dragged elsewhere: moveRequested() as they go, moveFinished()
+    //! when let go.
+    property bool reorderable: false
 
     //! For lists that come from the service: loading, or why that failed.
     property bool busy: false
     property string errorString
 
     signal removeRequested(int row)
+    signal moveRequested(int from, int to)
+    signal moveFinished()
     //! The error's "Try again".
     signal retryRequested()
 
@@ -63,10 +68,41 @@ Kirigami.ScrollablePage {
                 : i18np("%1 song", "%1 songs", page.tracks.count)
         }
 
-        delegate: TrackDelegate {
-            listModel: page.tracks
-            removable: page.removable
-            onRemoveRequested: page.removeRequested(index)
+        // The row inside a slot: dragging lifts the row out of it.
+        delegate: Item {
+            id: slot
+
+            required property int index
+            required property string videoId
+            required property string title
+            required property string artists
+            required property string album
+            required property int duration
+            required property url thumbnail
+            required property bool favorite
+
+            width: ListView.view.width
+            height: row.height
+
+            TrackDelegate {
+                id: row
+                width: slot.width
+                listModel: page.tracks
+                index: slot.index
+                videoId: slot.videoId
+                title: slot.title
+                artists: slot.artists
+                album: slot.album
+                duration: slot.duration
+                thumbnail: slot.thumbnail
+                favorite: slot.favorite
+                removable: page.removable
+                reorderable: page.reorderable
+                listView: list
+                onRemoveRequested: page.removeRequested(slot.index)
+                onMoveRequested: (from, to) => page.moveRequested(from, to)
+                onMoveFinished: page.moveFinished()
+            }
         }
 
         // Rows come and go one at a time (favourite toggled, undo): animate that
@@ -76,6 +112,12 @@ Kirigami.ScrollablePage {
         }
         remove: Transition {
             NumberAnimation { property: "opacity"; to: 0; duration: Kirigami.Units.longDuration }
+        }
+        move: Transition {
+            NumberAnimation { property: "y"; duration: Kirigami.Units.longDuration; easing.type: Easing.InOutCubic }
+        }
+        moveDisplaced: Transition {
+            NumberAnimation { property: "y"; duration: Kirigami.Units.longDuration; easing.type: Easing.InOutCubic }
         }
         displaced: Transition {
             NumberAnimation { property: "y"; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }

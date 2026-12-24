@@ -12,6 +12,7 @@ Controls.ItemDelegate {
 
     required property var listModel
     required property int index
+    required property string videoId
     required property string title
     required property string artists
     required property string album
@@ -24,10 +25,21 @@ Controls.ItemDelegate {
     property bool showAlbum: true
     //! The row of the queue that is playing.
     property bool current: false
+    //! A handle to drag the row elsewhere in `listView`. The row must not be the
+    //! view's delegate itself, but inside it (ListItemDragHandle moves it).
+    property bool reorderable: false
+    property ListView listView
 
     signal removeRequested()
+    //! While dragged: a step from row `from` to row `to`.
+    signal moveRequested(int from, int to)
+    //! Let go: the place reached is the one to keep.
+    signal moveFinished()
 
     width: ListView.view.width
+    // Touch has no hover: what Qt makes of a finger sticks to the last row
+    // touched (or dragged) and leaves it drawn as hovered.
+    hoverEnabled: !Kirigami.Settings.tabletMode
     onClicked: App.play(listModel, index)
     onPressAndHold: openMenu()
 
@@ -35,48 +47,43 @@ Controls.ItemDelegate {
         menuComponent.createObject(menuButton).popup(menuButton, 0, menuButton.height);
     }
 
-    // Built on demand: a menu per row would slow down long lists.
     Component {
         id: menuComponent
 
-        Controls.Menu {
-            id: menu
-            onClosed: destroy()
-
-            Controls.MenuItem {
-                text: i18n("Add to playlist…")
-                icon.name: "media-playlist-append"
-                onTriggered: App.playlists.choosePlaylistFor(trackRow.listModel, trackRow.index)
-            }
-
-            // "Go to" the album and each artist the service links. Not to the
-            // album on its own page (showAlbum off).
-            Instantiator {
-                model: App.trackLinks(trackRow.listModel, trackRow.index)
-                    .filter(link => trackRow.showAlbum || link.kind !== "album")
-                delegate: Controls.MenuItem {
-                    required property var modelData
-                    text: modelData.kind === "album" ? i18n("Go to album: %1", modelData.title)
-                                                     : i18n("Go to artist: %1", modelData.title)
-                    icon.name: modelData.kind === "album" ? "view-media-album-cover" : "view-media-artist"
-                    onTriggered: App.catalogRequested(modelData.kind, modelData.itemId, modelData.title)
-                }
-                // After "Add to playlist…".
-                onObjectAdded: (index, object) => menu.insertItem(index + 1, object)
-                onObjectRemoved: (index, object) => menu.removeItem(object)
-            }
-            Controls.MenuItem {
-                text: i18n("Remove from this playlist")
-                icon.name: "list-remove"
-                visible: trackRow.removable
-                height: visible ? implicitHeight : 0
-                onTriggered: trackRow.removeRequested()
-            }
+        TrackMenu {
+            listModel: trackRow.listModel
+            row: trackRow.index
+            videoId: trackRow.videoId
+            showAlbum: trackRow.showAlbum
+            removable: trackRow.removable
+            onRemoveRequested: trackRow.removeRequested()
         }
     }
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing
+
+        Kirigami.ListItemDragHandle {
+            visible: trackRow.reorderable
+            listItem: trackRow
+            listView: trackRow.listView
+            onMoveRequested: (from, to) => trackRow.moveRequested(from, to)
+            onDropped: {
+                // Lifted out of the list and back, the row never hears that the
+                // pointer left: it would stay drawn as hovered.
+                if (trackRow.hoverEnabled) {
+                    trackRow.hoverEnabled = false;
+                    trackRow.hoverEnabled = Qt.binding(() => !Kirigami.Settings.tabletMode);
+                }
+                trackRow.moveFinished();
+            }
+            // Moved with the keyboard (Space, then the arrows) until it leaves that mode.
+            onReorderModeActiveChanged: {
+                if (!reorderModeActive) {
+                    trackRow.moveFinished();
+                }
+            }
+        }
 
         Image {
             visible: trackRow.showThumbnail

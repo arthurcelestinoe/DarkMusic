@@ -21,7 +21,15 @@ QVariant CatalogListModel::data(const QModelIndex &index, int role) const
     const CatalogItem &item = m_items.at(index.row());
     switch (role) {
     case KindRole:
-        return item.kind == CatalogItem::Kind::Album ? u"album"_s : u"artist"_s;
+        switch (item.kind) {
+        case CatalogItem::Kind::Album:
+            return u"album"_s;
+        case CatalogItem::Kind::Artist:
+            return u"artist"_s;
+        case CatalogItem::Kind::Playlist:
+            return u"playlist"_s;
+        }
+        return {};
     case ItemIdRole:
         return item.id;
     case Qt::DisplayRole:

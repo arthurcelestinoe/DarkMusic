@@ -84,7 +84,7 @@ class ArtistDetails : public CatalogDetails
     Q_PROPERTY(QString description READ description NOTIFY changed)
     Q_PROPERTY(QUrl thumbnail READ thumbnail NOTIFY changed)
     Q_PROPERTY(TrackListModel *topSongs READ topSongs CONSTANT)
-    //! For App.songs(): all the artist's songs. Empty if there is no such list.
+    //! For App.catalogPlaylist(): all the artist's songs. Empty if there is no such list.
     Q_PROPERTY(QString songsId READ songsId NOTIFY changed)
     //! [{title, items: CatalogListModel}]: albums, singles, related artists.
     Q_PROPERTY(QVariantList shelves READ shelves NOTIFY changed)
@@ -107,21 +107,45 @@ private:
     QVariantList m_shelves;
 };
 
-//! A long list of tracks from the service, such as all of an artist's songs.
-class SongListDetails : public CatalogDetails
+//! A playlist of the service, such as one found by search, or all of an
+//! artist's songs.
+class CatalogPlaylistDetails : public CatalogDetails
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Made by App.songs()")
+    QML_UNCREATABLE("Made by App.catalogPlaylist()")
+    Q_PROPERTY(QString title READ title NOTIFY changed)
+    Q_PROPERTY(QString author READ author NOTIFY changed)
+    Q_PROPERTY(QString description READ description NOTIFY changed)
+    //! E.g. "25 songs · 1 hour, 49 minutes".
+    Q_PROPERTY(QString info READ info NOTIFY changed)
+    Q_PROPERTY(QUrl thumbnail READ thumbnail NOTIFY changed)
     Q_PROPERTY(TrackListModel *tracks READ tracks CONSTANT)
+    //! The library's copy, for App.playlists.open(); 0 if not saved.
+    Q_PROPERTY(qint64 savedId READ savedId NOTIFY savedIdChanged)
 
 public:
-    SongListDetails(DarkMusic::MusicProvider *provider, DarkMusic::Library *library, const QString &id, QObject *parent = nullptr);
+    CatalogPlaylistDetails(DarkMusic::MusicProvider *provider, DarkMusic::Library *library, const QString &id, QObject *parent = nullptr);
 
+    QString title() const { return m_playlist.title; }
+    QString author() const { return m_playlist.author; }
+    QString description() const { return m_playlist.description; }
+    QString info() const { return m_playlist.info; }
+    QUrl thumbnail() const { return m_playlist.thumbnail; }
     TrackListModel *tracks() const { return m_tracks; }
+    qint64 savedId() const;
+
+    //! Copies the playlist into the library, or brings the copy's tracks up to
+    //! date. Returns the library's id, 0 on failure.
+    Q_INVOKABLE qint64 saveToLibrary();
+
+Q_SIGNALS:
+    void savedIdChanged();
 
 private:
     void load() override;
 
+    DarkMusic::Library *m_library;
+    DarkMusic::CatalogPlaylist m_playlist;
     TrackListModel *m_tracks;
 };

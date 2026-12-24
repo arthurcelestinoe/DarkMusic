@@ -19,8 +19,17 @@ struct Playlist {
     QUrl thumbnail;
     QDateTime createdAt;
     QDateTime updatedAt;
+    //! The service's playlist this one was saved from; empty for the user's own.
+    QString remoteId;
 };
 
 using PlaylistList = QList<Playlist>;
+
+//! What Library::sortPlaylist() orders a playlist's tracks by.
+enum class PlaylistOrder {
+    Title,
+    Duration,
+    Added, //!< when each entry was added
+};
 
 } // namespace DarkMusic

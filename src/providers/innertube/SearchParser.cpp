@@ -30,29 +30,19 @@ int parseDuration(QStringView text)
 
 QUrl coverUrl(const QString &url, int size)
 {
+    // "=w544-h544-l90-rj", or "=s1200" (covers of users' playlists).
     static const QRegularExpression pattern(u"=w\\d+-h\\d+(?=-|$)"_s);
-    return QUrl(QString(url).replace(pattern, u"=w%1-h%1"_s.arg(size)));
+    static const QRegularExpression square(u"=s\\d+(?=-|$)"_s);
+    return QUrl(QString(url).replace(pattern, u"=w%1-h%1"_s.arg(size)).replace(square, u"=s%1"_s.arg(size)));
 }
 
-std::optional<Track> parseListItem(const QJsonObject &item)
+namespace
 {
-    Track track;
-    track.videoId = at(item, u"playlistItemData.videoId").toString();
-    if (track.videoId.isEmpty()) {
-        track.videoId =
-            at(item, u"overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchEndpoint.videoId")
-                .toString();
-    }
-    if (track.videoId.isEmpty()) {
-        return std::nullopt; // an artist, album or playlist entry, or unplayable
-    }
-
-    const QJsonArray columns = item[u"flexColumns"_s].toArray();
-    track.title = runsText(at(columns.at(0), u"musicResponsiveListItemFlexColumnRenderer.text.runs"));
-
-    // Second column: "Artist • Album • 3:45" with links on artist/album runs.
+//! "Artist • Album • 3:45", with links on the artist and album runs.
+void readByline(Track &track, const QJsonArray &runs)
+{
     QStringList unlinked;
-    for (const QJsonValue &run : at(columns.at(1), u"musicResponsiveListItemFlexColumnRenderer.text.runs").toArray()) {
+    for (const QJsonValue &run : runs) {
         const QString text = run[u"text"_s].toString();
         const QString browseId = at(run, u"navigationEndpoint.browseEndpoint.browseId").toString();
         if (browseId.startsWith(u"UC"_s)) {
@@ -71,6 +61,26 @@ std::optional<Track> parseListItem(const QJsonObject &item)
         track.artists.append(unlinked.first());
         track.artistIds.append(QString());
     }
+}
+} // namespace
+
+std::optional<Track> parseListItem(const QJsonObject &item)
+{
+    Track track;
+    track.videoId = at(item, u"playlistItemData.videoId").toString();
+    if (track.videoId.isEmpty()) {
+        track.videoId =
+            at(item, u"overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchEndpoint.videoId")
+                .toString();
+    }
+    if (track.videoId.isEmpty()) {
+        return std::nullopt; // an artist, album or playlist entry, or unplayable
+    }
+
+    const QJsonArray columns = item[u"flexColumns"_s].toArray();
+    track.title = runsText(at(columns.at(0), u"musicResponsiveListItemFlexColumnRenderer.text.runs"));
+
+    readByline(track, at(columns.at(1), u"musicResponsiveListItemFlexColumnRenderer.text.runs").toArray());
 
     // Artist pages put the album in a later column ("plays" sit in between,
     // which must not pass for an artist), album pages the duration in a fixed one.
@@ -115,6 +125,31 @@ Result<TrackList> parseSongSearch(const QByteArray &json)
         }
     }
     return tracks;
+}
+
+Result<Track> parseWatchNext(const QByteArray &json, const QString &videoId)
+{
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(json, &error);
+    if (!doc.isObject()) {
+        return fail(Error::Kind::Parse, u"invalid next response: "_s + error.errorString());
+    }
+    // The queue starts with the song asked for, unless it is unplayable.
+    for (const QJsonObject &item : findAll(doc[u"contents"_s], u"playlistPanelVideoRenderer")) {
+        if (item[u"videoId"_s].toString() != videoId) {
+            continue;
+        }
+        Track track;
+        track.videoId = videoId;
+        track.title = runsText(at(item, u"title.runs"));
+        readByline(track, at(item, u"longBylineText.runs").toArray());
+        if (const int duration = parseDuration(runsText(at(item, u"lengthText.runs"))); duration > 0) {
+            track.durationSeconds = duration;
+        }
+        track.thumbnail = largestThumbnail(at(item, u"thumbnail.thumbnails"));
+        return track;
+    }
+    return fail(Error::Kind::Parse, u"song %1 not in its queue"_s.arg(videoId));
 }
 
 } // namespace DarkMusic::InnerTube

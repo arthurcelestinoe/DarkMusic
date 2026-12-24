@@ -4,6 +4,7 @@
 #include "core/StreamManifest.h"
 #include "providers/innertube/CatalogParser.h"
 #include "providers/innertube/ClientProfile.h"
+#include "providers/innertube/JsonPath.h"
 #include "providers/innertube/YTMusicProvider.h"
 #include "providers/innertube/InnerTubeStreamResolver.h"
 #include "providers/innertube/PlayerResponse.h"
@@ -49,6 +50,9 @@ public:
     int visitorFetches = 0;
     int browseRequests = 0;
     bool failContinuation = false;
+    bool failFeaturedSearch = false;
+    //! Featured playlists sent this many times over, under distinct ids.
+    int featuredCopies = 1;
 
     FakeYouTube()
     {
@@ -90,7 +94,33 @@ private:
     void answer(QTcpSocket *socket, const QByteArray &head, const QByteArray &body)
     {
         const QByteArray target = head.split(' ').value(1);
-        if (target.startsWith("/youtubei/v1/browse")) {
+        if (target.startsWith("/youtubei/v1/search")) {
+            // Featured playlists: "...QQoADgB...", community: "...QQoAEAB...".
+            const bool featured = QJsonDocument::fromJson(body)[u"params"_s].toString().contains(u"QQoADgB"_s);
+            if (featured && failFeaturedSearch) {
+                reply(socket, "500 Internal Server Error", {});
+            } else {
+                QByteArray json = fixture(featured ? "search_playlists_featured.json" : "search_playlists_community.json");
+                if (featured && featuredCopies > 1) {
+                    // Each copy's rows under new ids: "VLRDCLAK" -> "VLRDCLAK1"...
+                    QJsonObject doc = QJsonDocument::fromJson(json).object();
+                    QJsonArray rows;
+                    const QList<QJsonObject> original = findAll(doc[u"contents"_s], u"musicResponsiveListItemRenderer");
+                    for (int copy = 0; copy < featuredCopies; ++copy) {
+                        for (QJsonObject row : original) {
+                            QJsonObject endpoint = row[u"navigationEndpoint"_s].toObject();
+                            QJsonObject browse = endpoint[u"browseEndpoint"_s].toObject();
+                            browse[u"browseId"_s] = QString(browse[u"browseId"_s].toString() + QString::number(copy));
+                            endpoint[u"browseEndpoint"_s] = browse;
+                            row[u"navigationEndpoint"_s] = endpoint;
+                            rows.append(QJsonObject{{u"musicResponsiveListItemRenderer"_s, row}});
+                        }
+                    }
+                    json = QJsonDocument(QJsonObject{{u"contents"_s, rows}}).toJson();
+                }
+                reply(socket, "200 OK", json);
+            }
+        } else if (target.startsWith("/youtubei/v1/browse")) {
             ++browseRequests;
             if (!QJsonDocument::fromJson(body)[u"continuation"_s].isString()) {
                 reply(socket, "200 OK", fixture("browse_playlist.json"));
@@ -427,12 +457,14 @@ private Q_SLOTS:
         QVERIFY(top.albumId.startsWith(u"MPRE"_s));
         QVERIFY(artist->songsId.startsWith(u"VL"_s));
 
-        // Videos, live performances and playlists are left out.
+        // Videos and live performances are left out.
         QStringList titles;
         for (const Shelf &shelf : artist->shelves) {
             titles.append(shelf.title);
         }
-        QCOMPARE(titles, (QStringList{u"Albums"_s, u"Singles & EPs"_s, u"Fans might also like"_s}));
+        QCOMPARE(titles, (QStringList{u"Albums"_s, u"Singles & EPs"_s, u"Featured on"_s, u"Playlists by Daft Punk"_s, u"Fans might also like"_s}));
+        QCOMPARE(artist->shelves.at(2).items.first().kind, CatalogItem::Kind::Playlist);
+        QCOMPARE(artist->shelves.at(2).items.first().subtitle, u"YouTube Music"_s); // no "Playlist ·"
         QCOMPARE(artist->shelves.first().items.first().kind, CatalogItem::Kind::Album);
         QVERIFY(artist->shelves.first().items.first().id.startsWith(u"MPRE"_s));
         QCOMPARE(artist->shelves.last().items.first().kind, CatalogItem::Kind::Artist);
@@ -444,12 +476,14 @@ private Q_SLOTS:
         FakeYouTube fake;
         RedirectingNetwork network(&fake);
         YTMusicProvider provider(&network);
-        auto future = provider.playlistTracks(u"VLx"_s);
+        auto future = provider.playlist(u"VLx"_s);
         QTRY_VERIFY(future.isFinished());
-        const auto tracks = future.result();
-        QVERIFY2(tracks, tracks ? "" : qPrintable(tracks.error().message));
+        const auto playlist = future.result();
+        QVERIFY2(playlist, playlist ? "" : qPrintable(playlist.error().message));
         QCOMPARE(fake.browseRequests, 2);
-        QCOMPARE(tracks->size(), 5); // 3 on the first page, 2 on the last
+        QCOMPARE(playlist->id, u"VLx"_s);
+        QCOMPARE(playlist->title, u"Top songs"_s); // from the first page only
+        QCOMPARE(playlist->tracks.size(), 5); // 3 on the first page, 2 on the last
     }
 
     void playlistFailsOnABrokenPage()
@@ -458,10 +492,91 @@ private Q_SLOTS:
         fake.failContinuation = true;
         RedirectingNetwork network(&fake);
         YTMusicProvider provider(&network);
-        auto future = provider.playlistTracks(u"VLx"_s);
+        auto future = provider.playlist(u"VLx"_s);
         QTRY_VERIFY(future.isFinished());
         // Not the first page alone: it would pass for the whole list.
         QVERIFY(!future.result());
+    }
+
+    void playlistSearchPutsTheServiceFirst()
+    {
+        FakeYouTube fake;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.searchCatalog(u"daft punk"_s, CatalogItem::Kind::Playlist);
+        QTRY_VERIFY(future.isFinished());
+        const auto items = future.result();
+        QVERIFY2(items, items ? "" : qPrintable(items.error().message));
+        QCOMPARE(items->size(), 6); // 3 + 3
+        QCOMPARE(items->first().kind, CatalogItem::Kind::Playlist);
+        QCOMPARE(items->first().id, u"VLRDCLAK5uy_n20FRYQXNt1p1wS55Nj2r14IouO5weaYU"_s);
+        QCOMPARE(items->first().title, u"Presenting Daft Punk"_s);
+        QCOMPARE(items->first().subtitle, u"YouTube Music · 25 songs"_s);
+        QVERIFY(items->at(3).id.startsWith(u"VLPL"_s)); // then users'
+    }
+
+    void playlistSearchKeepsMostOfTheServiceLast()
+    {
+        // A dozen of the service's own, mostly loosely related: only its best
+        // few go before users' playlists.
+        FakeYouTube fake;
+        fake.featuredCopies = 2;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.searchCatalog(u"daft punk"_s, CatalogItem::Kind::Playlist);
+        QTRY_VERIFY(future.isFinished());
+        const auto items = future.result();
+        QVERIFY(items);
+        QCOMPARE(items->size(), 9); // 6 featured + 3 community
+        QVERIFY(items->at(2).id.startsWith(u"VLRDCLAK"_s));
+        QVERIFY(items->at(3).id.startsWith(u"VLPL"_s));
+        QVERIFY(items->at(5).id.startsWith(u"VLPL"_s));
+        QVERIFY(items->at(6).id.startsWith(u"VLRDCLAK"_s));
+    }
+
+    void playlistSearchSurvivesOneFailure()
+    {
+        FakeYouTube fake;
+        fake.failFeaturedSearch = true;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.searchCatalog(u"daft punk"_s, CatalogItem::Kind::Playlist);
+        QTRY_VERIFY(future.isFinished());
+        QVERIFY(future.result());
+        QCOMPARE(future.result()->size(), 3);
+    }
+
+    void watchNextLinksTheSong()
+    {
+        const auto track = parseWatchNext(fixture("next_song.json"), u"iQiYni9iBKk"_s);
+        QVERIFY(track.has_value());
+        QCOMPARE(track->title, u"O Que Essa Moça Fez Aqui"_s);
+        QCOMPARE(track->artists, QStringList{u"João Carreiro"_s});
+        QCOMPARE(track->artistIds, QStringList{u"UCdUeFoQAOsoPiC70MNOHfjw"_s});
+        QCOMPARE(track->album, u"Coletânea - Só As Antigas - Relembrando As Minhas Composições"_s);
+        QCOMPARE(track->albumId, u"MPREb_2XgFnWHye4Y"_s);
+        QCOMPARE(track->durationSeconds, 225);
+        QVERIFY(!track->thumbnail.isEmpty());
+
+        // Not in the queue (unplayable): no stand-in.
+        QVERIFY(!parseWatchNext(fixture("next_song.json"), u"other"_s));
+        QVERIFY(!parseWatchNext("not json", u"iQiYni9iBKk"_s));
+    }
+
+    void playlistHeader()
+    {
+        const auto page = parsePlaylistPage(fixture("browse_featured_playlist.json"));
+        QVERIFY2(page, page ? "" : qPrintable(page.error().message));
+        QCOMPARE(page->playlist.title, u"Presenting Daft Punk"_s);
+        QCOMPARE(page->playlist.author, u"YouTube Music"_s);
+        QCOMPARE(page->playlist.description, u"The most played hits and essential tracks."_s);
+        QCOMPARE(page->playlist.info, u"25 songs · 1 hour, 49 minutes"_s);
+        QVERIFY(page->playlist.thumbnail.toString().contains(u"=w360-h360"_s));
+        QCOMPARE(page->tracks.size(), 3);
+        QVERIFY(page->continuation.isEmpty());
+        // Covers of users' playlists come as "=s1200".
+        QCOMPARE(coverUrl(u"https://yt3/x=s1200"_s, 544), QUrl(u"https://yt3/x=s544"_s));
+        QCOMPARE(coverUrl(u"https://yt3/x=s48-c-k"_s, 96), QUrl(u"https://yt3/x=s96-c-k"_s));
     }
 
     void playlistPages()

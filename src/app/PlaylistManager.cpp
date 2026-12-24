@@ -1,9 +1,12 @@
 #include "PlaylistManager.h"
 
+#include <QHash>
+
 #include <algorithm>
 #include <utility>
 
 using namespace DarkMusic;
+using namespace Qt::StringLiterals;
 
 PlaylistManager::PlaylistManager(Library *library, QObject *parent)
     : QObject(parent)
@@ -113,6 +116,65 @@ void PlaylistManager::removeTrack(int row)
     }
     m_lastRemoved = Removed{m_openId, track, row};
     Q_EMIT trackRemoved(track.title, m_openName);
+}
+
+void PlaylistManager::moveTrack(int from, int to)
+{
+    if (!m_openTracks->moveTrack(from, to)) {
+        return;
+    }
+    // A drag moves one track step by step: each step starts where the last ended.
+    if (m_moveFrom < 0) {
+        m_moveFrom = from;
+    }
+    m_moveTo = to;
+}
+
+void PlaylistManager::finishMove()
+{
+    const int from = std::exchange(m_moveFrom, -1);
+    const int to = std::exchange(m_moveTo, -1);
+    if (from < 0 || from == to) {
+        return;
+    }
+    if (!m_library->movePlaylistTrack(m_openId, from, to)) {
+        Q_EMIT failed();
+        refreshOpen(); // back to the order saved
+    }
+}
+
+void PlaylistManager::sortOpen(const QString &by, bool descending)
+{
+    static const QHash<QString, PlaylistOrder> orders{
+        {u"title"_s, PlaylistOrder::Title},
+        {u"duration"_s, PlaylistOrder::Duration},
+        {u"added"_s, PlaylistOrder::Added},
+    };
+    const auto order = orders.constFind(by);
+    if (order == orders.cend() || m_openId == 0) {
+        return;
+    }
+    const QList<qint64> before = m_library->playlistOrder(m_openId);
+    if (!m_library->sortPlaylist(m_openId, *order, descending ? Qt::DescendingOrder : Qt::AscendingOrder)) {
+        Q_EMIT failed();
+        return;
+    }
+    if (m_library->playlistOrder(m_openId) == before) {
+        return; // already in that order: nothing to undo
+    }
+    m_lastUnsorted = Unsorted{m_openId, before};
+    Q_EMIT sorted(m_openName);
+}
+
+void PlaylistManager::undoSort()
+{
+    if (!m_lastUnsorted) {
+        return;
+    }
+    const Unsorted unsorted = *std::exchange(m_lastUnsorted, std::nullopt);
+    if (!m_library->setPlaylistOrder(unsorted.playlistId, unsorted.order)) {
+        Q_EMIT failed(); // changed meanwhile
+    }
 }
 
 void PlaylistManager::undoRemoveTrack()

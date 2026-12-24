@@ -24,7 +24,8 @@ public:
     QFuture<Result<CatalogItemList>> searchCatalog(const QString &query, CatalogItem::Kind kind) override;
     QFuture<Result<Album>> album(const QString &id) override;
     QFuture<Result<Artist>> artist(const QString &id) override;
-    QFuture<Result<TrackList>> playlistTracks(const QString &id) override;
+    QFuture<Result<CatalogPlaylist>> playlist(const QString &id) override;
+    QFuture<Result<Track>> track(const QString &videoId) override;
     QUrl coverAtSize(const QUrl &cover, int size) const override;
 
 private:
@@ -32,6 +33,7 @@ private:
     //! POSTs `body` (plus the client context) to an endpoint.
     QFuture<Result<QByteArray>> post(QStringView endpoint, QJsonObject body);
     QJsonObject context() const;
+    QFuture<Result<CatalogItemList>> searchPlaylists(const QString &query);
     struct PlaylistFetch;
     //! Fetches one page of a playlist into `fetch`, then the next, until done.
     void fetchPlaylistPage(QJsonObject body, std::shared_ptr<PlaylistFetch> fetch);

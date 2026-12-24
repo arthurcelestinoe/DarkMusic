@@ -37,6 +37,9 @@ public:
 
     //! Replaces the list. A single insertion or removal is applied as such, so
     //! views keep their scroll position and can animate it.
+    //! Moves a row, only here: for a list being reordered by hand, which is
+    //! saved once the user lets go.
+    bool moveTrack(int from, int to);
     void setTracks(DarkMusic::TrackList tracks);
     const DarkMusic::Track *trackAt(int row) const;
     const DarkMusic::TrackList &tracks() const { return m_tracks; }

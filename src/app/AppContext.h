@@ -9,7 +9,9 @@
 #include "core/PlayQueue.h"
 #include "playback/Player.h"
 
+#include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QtQmlIntegration>
 
 class QQmlEngine;
@@ -34,6 +36,7 @@ class AppContext : public QObject
     Q_PROPERTY(SearchModel *search READ search CONSTANT)
     Q_PROPERTY(CatalogSearchModel *albumSearch READ albumSearch CONSTANT)
     Q_PROPERTY(CatalogSearchModel *artistSearch READ artistSearch CONSTANT)
+    Q_PROPERTY(CatalogSearchModel *playlistSearch READ playlistSearch CONSTANT)
     Q_PROPERTY(TrackListModel *favorites READ favorites CONSTANT)
     Q_PROPERTY(TrackListModel *history READ history CONSTANT)
     Q_PROPERTY(TrackListModel *mostPlayed READ mostPlayed CONSTANT)
@@ -60,6 +63,7 @@ public:
     SearchModel *search() const { return m_search; }
     CatalogSearchModel *albumSearch() const { return m_albumSearch; }
     CatalogSearchModel *artistSearch() const { return m_artistSearch; }
+    CatalogSearchModel *playlistSearch() const { return m_playlistSearch; }
     TrackListModel *favorites() const { return m_favorites; }
     TrackListModel *history() const { return m_history; }
     TrackListModel *mostPlayed() const { return m_mostPlayed; }
@@ -85,16 +89,19 @@ public:
     //! Back to the start of the track, or to the previous one if near its start.
     Q_INVOKABLE void previous();
 
-    //! A new album or artist page's contents, owned by the caller (QML): it
-    //! goes away with the page.
+    //! A new album, artist or playlist page's contents, owned by the caller
+    //! (QML): it goes away with the page.
     Q_INVOKABLE AlbumDetails *album(const QString &id);
     Q_INVOKABLE ArtistDetails *artist(const QString &id);
-    Q_INVOKABLE SongListDetails *songs(const QString &id);
+    Q_INVOKABLE CatalogPlaylistDetails *catalogPlaylist(const QString &id);
 
     //! Where a track leads: [{kind: "album"|"artist", itemId, title}], album
     //! first, for the artists and album the service links.
     Q_INVOKABLE QVariantList trackLinks(TrackListModel *model, int row) const;
     QVariantList currentTrackLinks() const;
+    //! Songs saved by older versions have no links: asks the service for them,
+    //! once a session, and saves them. trackLinksFound() tells when they come.
+    Q_INVOKABLE void findTrackLinks(TrackListModel *model, int row);
 
     //! `cover` at about `size` pixels, to ask for no more than is shown.
     Q_INVOKABLE QUrl coverAtSize(const QUrl &cover, int size) const;
@@ -117,12 +124,16 @@ Q_SIGNALS:
     //! Emitted from QML, by whatever offers to go to an album or artist: the
     //! window opens its page.
     void catalogRequested(const QString &kind, const QString &itemId, const QString &title);
+    //! trackLinks() of the song `videoId` changed: findTrackLinks() found them.
+    void trackLinksFound(const QString &videoId);
 
 private:
     void setFavorite(const DarkMusic::Track &track, bool favorite);
     void startQueue(const DarkMusic::TrackList &tracks, int row, bool shuffle);
     void playCurrent(bool repeating = false);
     void preloadUpcoming();
+    QVariantList linksFor(const DarkMusic::Track &track) const;
+    void findLinks(const DarkMusic::Track &track);
 
     DarkMusic::MusicProvider *m_provider;
     DarkMusic::Library *m_library;
@@ -130,6 +141,7 @@ private:
     SearchModel *m_search;
     CatalogSearchModel *m_albumSearch;
     CatalogSearchModel *m_artistSearch;
+    CatalogSearchModel *m_playlistSearch;
     TrackListModel *m_favorites;
     TrackListModel *m_history;
     TrackListModel *m_mostPlayed;
@@ -143,4 +155,7 @@ private:
         QDateTime addedAt;
     };
     std::optional<Removed> m_lastRemovedFavorite;
+    //! Links found by findLinks(), by video id; an empty list if there are none.
+    QHash<QString, QVariantList> m_foundLinks;
+    QSet<QString> m_findingLinks;
 };

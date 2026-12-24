@@ -3,7 +3,8 @@
 #include "CatalogListModel.h"
 #include "core/MusicProvider.h"
 
-//! Albums or artists matching a query. Like SearchModel, for the other tabs.
+//! Albums, artists or playlists matching a query. Like SearchModel, for the
+//! other tabs.
 class CatalogSearchModel : public CatalogListModel
 {
     Q_OBJECT

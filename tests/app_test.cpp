@@ -60,9 +60,13 @@ public:
     {
         return QtFuture::makeReadyValueFuture(Result<Artist>(fail(Error::Kind::Network, u"offline"_s)));
     }
-    QFuture<Result<TrackList>> playlistTracks(const QString &) override
+    QFuture<Result<CatalogPlaylist>> playlist(const QString &) override
     {
-        return QtFuture::makeReadyValueFuture(Result<TrackList>(fail(Error::Kind::Network, u"offline"_s)));
+        return QtFuture::makeReadyValueFuture(Result<CatalogPlaylist>(fail(Error::Kind::Network, u"offline"_s)));
+    }
+    QFuture<Result<Track>> track(const QString &) override
+    {
+        return QtFuture::makeReadyValueFuture(Result<Track>(fail(Error::Kind::Network, u"offline"_s)));
     }
 };
 
@@ -98,7 +102,7 @@ public:
         album.title = u"Discovery"_s;
         album.artists = {u"Daft Punk"_s};
         album.artistId = u"UC1"_s;
-        album.tracks = {track(u"a"_s), track(u"b"_s)};
+        album.tracks = {::track(u"a"_s), ::track(u"b"_s)};
         return QtFuture::makeReadyValueFuture(Result<Album>(album));
     }
     QFuture<Result<Artist>> artist(const QString &id) override
@@ -106,20 +110,41 @@ public:
         Artist artist;
         artist.id = id;
         artist.name = u"Daft Punk"_s;
-        artist.topSongs = {track(u"t"_s)};
+        artist.topSongs = {::track(u"t"_s)};
         CatalogItem item;
         item.id = u"MPREb_1"_s;
         artist.shelves = {Shelf{u"Albums"_s, {item}}};
         return QtFuture::makeReadyValueFuture(Result<Artist>(artist));
     }
-    QFuture<Result<TrackList>> playlistTracks(const QString &) override
+    QFuture<Result<CatalogPlaylist>> playlist(const QString &id) override
     {
-        Track linked = track(u"l"_s);
+        Track linked = ::track(u"l"_s);
         linked.artists = {u"Daft Punk"_s, u"Unlinked"_s};
         linked.artistIds = {u"UC1"_s, QString()};
         linked.album = u"Discovery"_s;
         linked.albumId = u"MPREb_1"_s;
-        return QtFuture::makeReadyValueFuture(Result<TrackList>(TrackList{linked, track(u"m"_s)}));
+        CatalogPlaylist playlist;
+        playlist.id = id;
+        playlist.title = u"Presenting Daft Punk"_s;
+        playlist.author = u"YouTube Music"_s;
+        playlist.tracks = {linked, ::track(u"m"_s)};
+        return QtFuture::makeReadyValueFuture(Result<CatalogPlaylist>(playlist));
+    }
+    int trackRequests = 0;
+    QFuture<Result<Track>> track(const QString &videoId) override
+    {
+        ++trackRequests;
+        if (videoId == u"offline"_s) {
+            return QtFuture::makeReadyValueFuture(Result<Track>(fail(Error::Kind::Network, u"offline"_s)));
+        }
+        Track found = ::track(videoId);
+        found.artists = {u"Daft Punk"_s};
+        if (videoId != u"upload"_s) {
+            found.artistIds = {u"UC1"_s};
+            found.album = u"Discovery"_s;
+            found.albumId = u"MPREb_1"_s;
+        }
+        return QtFuture::makeReadyValueFuture(Result<Track>(found));
     }
 };
 
@@ -337,8 +362,10 @@ private Q_SLOTS:
         FakeCatalog provider;
         AppContext context(&provider, &library, &player);
 
-        std::unique_ptr<SongListDetails> songs(context.songs(u"VLx"_s));
+        std::unique_ptr<CatalogPlaylistDetails> songs(context.catalogPlaylist(u"VLx"_s));
         QTRY_VERIFY(!songs->busy());
+        QCOMPARE(songs->title(), u"Presenting Daft Punk"_s);
+        QCOMPARE(songs->author(), u"YouTube Music"_s);
         QCOMPARE(songs->tracks()->rowCount(), 2);
 
         // Album first, then each artist with a page; "Unlinked" has none.
@@ -354,6 +381,149 @@ private Q_SLOTS:
 
         context.play(songs->tracks(), 0);
         QCOMPARE(context.currentTrackLinks().size(), 2);
+    }
+
+    void reordersPlaylists()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        PlaylistManager manager(&library);
+        const auto id = library.createPlaylist(u"Mine"_s);
+        TrackList songs;
+        for (const QString &name : {u"c"_s, u"a"_s, u"d"_s, u"b"_s}) {
+            songs.append(::track(name));
+        }
+        QVERIFY(library.addToPlaylist(*id, songs));
+        manager.open(*id);
+        TrackListModel *tracks = manager.openTracks();
+        QCOMPARE(ids(library.playlistTracks(*id)), u"cadb"_s);
+
+        // Dragged "c" down two rows, step by step: saved only when let go.
+        QSignalSpy moved(tracks, &QAbstractItemModel::rowsMoved);
+        manager.moveTrack(0, 1);
+        manager.moveTrack(1, 2);
+        QCOMPARE(moved.count(), 2);
+        QCOMPARE(tracks->trackAt(2)->videoId, u"c"_s);
+        QCOMPARE(ids(library.playlistTracks(*id)), u"cadb"_s);
+        manager.finishMove();
+        QCOMPARE(ids(library.playlistTracks(*id)), u"adcb"_s);
+        // Back where it started: nothing to save.
+        manager.moveTrack(0, 1);
+        manager.moveTrack(1, 0);
+        manager.finishMove();
+        QCOMPARE(ids(library.playlistTracks(*id)), u"adcb"_s);
+        manager.finishMove(); // a release without a drag
+
+        QSignalSpy sorted(&manager, &PlaylistManager::sorted);
+        manager.sortOpen(u"title"_s, true);
+        QCOMPARE(sorted.count(), 1);
+        QCOMPARE(ids(library.playlistTracks(*id)), u"dcba"_s);
+        QCOMPARE(tracks->trackAt(0)->videoId, u"d"_s);
+        manager.undoSort();
+        QCOMPARE(ids(library.playlistTracks(*id)), u"adcb"_s);
+        manager.undoSort(); // only once
+        QCOMPARE(ids(library.playlistTracks(*id)), u"adcb"_s);
+
+        // Already so sorted: no undo offered; unknown keys do nothing.
+        manager.sortOpen(u"title"_s, false);
+        manager.sortOpen(u"title"_s, false);
+        manager.sortOpen(u"colour"_s, false);
+        QCOMPARE(sorted.count(), 2);
+        QCOMPARE(ids(library.playlistTracks(*id)), u"abcd"_s);
+    }
+
+    void findsLinksOfOldSongs()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        FakeResolver resolver;
+        Player player(&resolver);
+        FakeCatalog provider;
+        AppContext context(&provider, &library, &player);
+        // Saved by an older version: no links.
+        for (const QString &id : {u"upload"_s, u"offline"_s, u"old"_s}) {
+            library.setFavorite(::track(id), true);
+        }
+        TrackListModel *favorites = context.favorites();
+        QCOMPARE(favorites->rowCount(), 3);
+        // Saved in the same millisecond: in no set order.
+        const auto row = [favorites](const QString &id) {
+            for (int i = 0; i < favorites->rowCount(); ++i) {
+                if (favorites->trackAt(i)->videoId == id) {
+                    return i;
+                }
+            }
+            return -1;
+        };
+        const int old = row(u"old"_s);
+        const int upload = row(u"upload"_s);
+        const int offline = row(u"offline"_s);
+        QVERIFY(context.trackLinks(favorites, old).isEmpty());
+
+        QSignalSpy found(&context, &AppContext::trackLinksFound);
+        context.findTrackLinks(favorites, old);
+        QTRY_COMPARE(found.count(), 1);
+        QCOMPARE(found.first().first().toString(), u"old"_s);
+        QCOMPARE(context.trackLinks(favorites, old).size(), 2);
+        // Saved, for the next session.
+        for (const Track &saved : library.favorites()) {
+            if (saved.videoId == u"old"_s) {
+                QCOMPARE(saved.albumId, u"MPREb_1"_s);
+                QCOMPARE(saved.artistIds, QStringList{u"UC1"_s});
+            }
+        }
+
+        // Once a session: also when there are none (an upload).
+        context.findTrackLinks(favorites, old);
+        context.findTrackLinks(favorites, upload);
+        QTRY_COMPARE(found.count(), 2);
+        context.findTrackLinks(favorites, upload);
+        QCOMPARE(provider.trackRequests, 2);
+        QVERIFY(context.trackLinks(favorites, upload).isEmpty());
+        // A failure is tried again.
+        context.findTrackLinks(favorites, offline);
+        context.findTrackLinks(favorites, offline);
+        QCOMPARE(provider.trackRequests, 4);
+        QCOMPARE(found.count(), 2);
+    }
+
+    void savesPlaylistsToTheLibrary()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        FakeCatalog provider;
+        CatalogPlaylistDetails playlist(&provider, &library, u"VLx"_s);
+        QTRY_VERIFY(!playlist.busy());
+        QCOMPARE(playlist.savedId(), 0);
+
+        QSignalSpy saved(&playlist, &CatalogPlaylistDetails::savedIdChanged);
+        const qint64 id = playlist.saveToLibrary();
+        QVERIFY(id > 0);
+        QCOMPARE(playlist.savedId(), id);
+        QVERIFY(saved.count() >= 1);
+        QCOMPARE(library.playlist(id)->name, u"Presenting Daft Punk"_s);
+        QCOMPARE(library.playlistTracks(id).size(), 2);
+        // Again: the same copy, not a second one.
+        QCOMPARE(playlist.saveToLibrary(), id);
+        QCOMPARE(library.playlists().size(), 1);
+
+        library.deletePlaylist(id);
+        QCOMPARE(playlist.savedId(), 0);
+    }
+
+    void nothingToSaveAfterAnError()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        NoProvider provider; // every playlist fails
+        CatalogPlaylistDetails playlist(&provider, &library, u"VLx"_s);
+        QTRY_VERIFY(!playlist.errorString().isEmpty());
+        QCOMPARE(playlist.saveToLibrary(), 0);
+        QVERIFY(library.playlists().isEmpty());
     }
 
     void albumErrorAndRetry()
