@@ -14,7 +14,13 @@ Kirigami.ScrollablePage {
     //! Rows offer to be taken off the list; the page asks with removeRequested().
     property bool removable: false
 
+    //! For lists that come from the service: loading, or why that failed.
+    property bool busy: false
+    property string errorString
+
     signal removeRequested(int row)
+    //! The error's "Try again".
+    signal retryRequested()
 
     property string emptyIcon: "media-playlist-append"
 
@@ -45,13 +51,14 @@ Kirigami.ScrollablePage {
         id: list
         model: page.tracks
 
+        // Always there, empty with no rows: a header that grows once rows arrive
+        // (from the service) is left scrolled out of view by the ListView.
         header: Controls.Label {
             width: ListView.view.width
-            visible: page.tracks.count > 0
-            height: page.tracks.count > 0 ? implicitHeight : 0
             padding: Kirigami.Units.largeSpacing
             opacity: 0.7
-            text: page.tracks.totalDuration > 0
+            text: page.tracks.count === 0 ? ""
+                : page.tracks.totalDuration > 0
                 ? i18np("%1 song", "%1 songs", page.tracks.count) + " · " + page.formatTotal(page.tracks.totalDuration)
                 : i18np("%1 song", "%1 songs", page.tracks.count)
         }
@@ -74,12 +81,27 @@ Kirigami.ScrollablePage {
             NumberAnimation { property: "y"; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
         }
 
+        Controls.BusyIndicator {
+            anchors.centerIn: parent
+            running: page.busy
+            visible: running
+        }
+
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 4
-            visible: list.count === 0
-            icon.name: page.emptyIcon
-            text: page.emptyText
+            visible: list.count === 0 && !page.busy
+            icon.name: page.errorString ? "dialog-error" : page.emptyIcon
+            text: page.errorString ? i18n("The songs could not be loaded") : page.emptyText
+            explanation: page.errorString
+            helpfulAction: page.errorString ? retryAction : null
+
+            Kirigami.Action {
+                id: retryAction
+                text: i18n("Try again")
+                icon.name: "view-refresh"
+                onTriggered: page.retryRequested()
+            }
         }
     }
 }

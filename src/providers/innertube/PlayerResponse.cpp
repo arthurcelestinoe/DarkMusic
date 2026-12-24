@@ -52,7 +52,9 @@ Result<StreamManifest> parsePlayerResponse(const QByteArray &json, const QString
     const QString status = at(root, u"playabilityStatus.status").toString();
     if (status != u"OK"_s) {
         const QString reason = at(root, u"playabilityStatus.reason").toString();
-        return fail(Error::Kind::Unplayable,
+        // LOGIN_REQUIRED is also YouTube's bot check, which a fresh visitorData
+        // may get past.
+        return fail(status == u"LOGIN_REQUIRED"_s ? Error::Kind::LoginRequired : Error::Kind::Unplayable,
                     status.isEmpty() ? u"no playabilityStatus in response"_s : (reason.isEmpty() ? status : status + u": "_s + reason));
     }
 

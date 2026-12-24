@@ -74,8 +74,12 @@ QFuture<QString> VisitorData::get()
     return m_pending;
 }
 
-void VisitorData::invalidate()
+void VisitorData::invalidate(const QString &rejected)
 {
+    if (rejected.isEmpty() || rejected != m_value) {
+        return;
+    }
+    qCInfo(lcVisitor) << "visitorData refused, fetching a new one";
     m_value.clear();
     if (m_store) {
         m_store->remove(StoreKey);

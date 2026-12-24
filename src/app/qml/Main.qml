@@ -55,6 +55,75 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    // Album and artist pages are made for each visit and stack up: an album, its
+    // artist, another album... "Back" walks through them.
+    function openCatalog(kind, itemId, title) {
+        hideNowPlaying();
+        const current = pageStack.currentItem;
+        if (current && (current.albumId === itemId || current.artistId === itemId)) {
+            return; // "go to artist" from that artist's own page
+        }
+        if (kind === "album") {
+            pageStack.push(albumPageComponent, {albumId: itemId, initialTitle: title});
+        } else {
+            pageStack.push(artistPageComponent, {artistId: itemId, initialTitle: title});
+        }
+    }
+
+    Component {
+        id: albumPageComponent
+        AlbumPage {
+            onArtistRequested: (artistId, name) => root.openCatalog("artist", artistId, name)
+        }
+    }
+
+    Component {
+        id: artistPageComponent
+        ArtistPage {
+            onOpenRequested: (kind, itemId, title) => root.openCatalog(kind, itemId, title)
+            onSongsRequested: (songsId, name) => root.openSongs(songsId, name)
+        }
+    }
+
+    //! All of an artist's songs (ArtistDetails.songsId).
+    function openSongs(songsId, name) {
+        hideNowPlaying();
+        const details = App.songs(songsId);
+        pageStack.push(songsPageComponent, {details: details, tracks: details.tracks, title: i18n("Songs by %1", name)});
+    }
+
+    Component {
+        id: songsPageComponent
+        TrackListPage {
+            // Kept here: the page is what keeps it alive.
+            property SongListDetails details
+            busy: details?.busy ?? false
+            errorString: details?.errorString ?? ""
+            onRetryRequested: details.reload()
+        }
+    }
+
+    // Kirigami keeps the pages after the current one when going back, for
+    // "forward", and shows them dimmed in the breadcrumb. In one column, where
+    // nothing offers forward, they only clutter it: let them go once the slide
+    // back is over. With several columns they are still on screen.
+    Timer {
+        id: trimForward
+        interval: Kirigami.Units.longDuration * 2
+        onTriggered: {
+            while (!pageStack.wideMode && pageStack.depth > pageStack.currentIndex + 1) {
+                pageStack.pop();
+            }
+        }
+    }
+
+    Connections {
+        target: pageStack
+        function onCurrentIndexChanged() {
+            trimForward.restart();
+        }
+    }
+
     // The now-playing page is a layer: it covers the pages without touching them.
     readonly property bool nowPlayingVisible: pageStack.layers.depth > 1
 
@@ -82,6 +151,9 @@ Kirigami.ApplicationWindow {
 
     Connections {
         target: App
+        function onCatalogRequested(kind, itemId, title) {
+            root.openCatalog(kind, itemId, title);
+        }
         function onFavoriteRemoved(title) {
             root.showPassiveNotification(i18n("Removed “%1” from favorites", title), "long", i18n("Undo"), () => App.undoRemoveFavorite());
         }
@@ -187,8 +259,20 @@ Kirigami.ApplicationWindow {
         id: pageStore
         visible: false
 
+        // Until first shown a page has no size of its own and takes its implicit
+        // height, which a ScrollablePage derives from its list's contentHeight,
+        // which depends on the list's height: a binding loop, once the list has
+        // rows. A size breaks it; PageRow sets the real one when showing a page.
+        Component.onCompleted: {
+            for (const page of children) {
+                page.width = root.width;
+                page.height = root.height;
+            }
+        }
+
         SearchPage {
             id: searchPage
+            onOpenRequested: (kind, itemId, title) => root.openCatalog(kind, itemId, title)
         }
 
         TrackListPage {

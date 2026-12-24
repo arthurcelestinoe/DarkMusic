@@ -13,7 +13,11 @@ struct Track {
     QString videoId;
     QString title;
     QStringList artists;
+    //! The service's id for each of `artists`, empty where it links none.
+    QStringList artistIds;
     QString album;
+    //! The service's id for `album`, empty if unknown.
+    QString albumId;
     int durationSeconds = 0;
     QUrl thumbnail;
 };

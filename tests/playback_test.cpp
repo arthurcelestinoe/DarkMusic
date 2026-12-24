@@ -47,6 +47,7 @@ private Q_SLOTS:
         m_resolver->urls[u"long"_s] = QUrl::fromLocalFile(m_dir.filePath(u"long.wav"_s));
         m_resolver->urls[u"broken"_s] = QUrl::fromLocalFile(m_dir.filePath(u"missing.wav"_s));
         m_player = std::make_unique<Player>(m_resolver.get());
+        m_player->setResolveRetryDelay(50);
     }
 
     void cleanup()
@@ -151,6 +152,104 @@ private Q_SLOTS:
     {
         m_player->play(track(u"broken"_s));
         QTRY_COMPARE(m_player->state(), Player::State::Error);
+        QCOMPARE(m_resolver->resolved.count(u"broken"_s), 2);
+    }
+
+    // E.g. while the phone moves from Wi-Fi to mobile data.
+    void retriesResolveWhileOffline()
+    {
+        QList<Player::State> states;
+        connect(m_player.get(), &Player::stateChanged, this, [&] {
+            states.append(m_player->state());
+        });
+        m_resolver->failures[u"long"_s] = 2;
+        m_player->play(track(u"long"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        QCOMPARE(m_resolver->resolved.count(u"long"_s), 3);
+        QVERIFY(!states.contains(Player::State::Error));
+    }
+
+    void givesUpResolvingAfterThreeAttempts()
+    {
+        m_resolver->failures[u"long"_s] = 100;
+        m_player->play(track(u"long"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Error);
+        QCOMPARE(m_player->errorString(), u"offline"_s);
+        QTest::qWait(300);
+        QCOMPARE(m_resolver->resolved.count(u"long"_s), 3);
+    }
+
+    void anotherTrackCancelsRetries()
+    {
+        m_player->setResolveRetryDelay(200);
+        m_resolver->failures[u"long"_s] = 100;
+        m_player->play(track(u"long"_s));
+        QCOMPARE(m_player->state(), Player::State::Loading);
+        m_player->play(track(u"short"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        QTest::qWait(700);
+        QCOMPARE(m_resolver->resolved.count(u"long"_s), 1);
+    }
+
+    void stopCancelsRetries()
+    {
+        m_player->setResolveRetryDelay(200);
+        m_resolver->failures[u"long"_s] = 100;
+        m_player->play(track(u"long"_s));
+        m_player->stop();
+        QTest::qWait(700);
+        QCOMPARE(m_resolver->resolved.count(u"long"_s), 1);
+        QCOMPARE(m_player->state(), Player::State::Idle);
+    }
+
+    // The network changed while resolving: the request may hang on the old one.
+    void networkChangeRestartsResolve()
+    {
+        m_resolver->manual = true;
+        m_player->play(track(u"long"_s));
+        m_player->retryLoading();
+        QCOMPARE(m_resolver->resolved.count(u"long"_s), 2);
+        m_resolver->answer(); // both; only the newer request may play
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+        m_player->retryLoading(); // has its stream: nothing to do
+        QCOMPARE(m_resolver->resolved.count(u"long"_s), 2);
+    }
+
+    void networkChangeSkipsTheWaitBeforeRetrying()
+    {
+        m_player->setResolveRetryDelay(60'000);
+        m_resolver->failures[u"long"_s] = 1;
+        m_player->play(track(u"long"_s));
+        QCOMPARE(m_player->state(), Player::State::Loading);
+        m_player->retryLoading();
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+    }
+
+    void networkBackResumesRecentFailure()
+    {
+        m_resolver->failures[u"long"_s] = 3;
+        m_player->play(track(u"long"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Error);
+        m_player->retryLoading();
+        QTRY_COMPARE(m_player->state(), Player::State::Playing);
+    }
+
+    void networkChangeLeavesStoppedAndBrokenTracksAlone()
+    {
+        m_resolver->manual = true;
+        m_player->play(track(u"long"_s));
+        m_player->stop();
+        m_player->retryLoading();
+        QCOMPARE(m_resolver->resolved.count(u"long"_s), 1);
+        m_resolver->answer();
+
+        // Resolved, but the player cannot play it: not the network's fault.
+        m_resolver->manual = false;
+        m_player->play(track(u"broken"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Error);
+        m_player->retryLoading();
+        QTest::qWait(200);
+        QCOMPARE(m_player->state(), Player::State::Error);
         QCOMPARE(m_resolver->resolved.count(u"broken"_s), 2);
     }
 

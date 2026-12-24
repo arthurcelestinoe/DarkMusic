@@ -42,6 +42,12 @@ const QList<QStringList> Migrations = {
         u"CREATE INDEX playlist_entries_video ON playlist_entries(video_id)"_s,
         u"CREATE INDEX favorites_added_at ON favorites(added_at DESC)"_s,
     },
+    // 3: links from a track to its album and artists
+    {
+        u"ALTER TABLE tracks ADD COLUMN album_id TEXT NOT NULL DEFAULT ''"_s,
+        // JSON array, one id per entry of `artists`, '' where none is linked.
+        u"ALTER TABLE tracks ADD COLUMN artist_ids TEXT NOT NULL DEFAULT '[]'"_s,
+    },
 };
 }
 

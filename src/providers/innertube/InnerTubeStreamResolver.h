@@ -25,6 +25,11 @@ public:
 
     QFuture<Result<StreamManifest>> resolve(const QString &videoId) override;
 
+    //! Sends further requests through another manager, e.g. a new one after
+    //! a change of network: the old connections may hang, and with HTTP/2 one
+    //! connection carries every request to the host.
+    void setNetwork(QNetworkAccessManager *network);
+
     //! Uses a single profile, without fallback. Used for diagnostics.
     QFuture<Result<StreamManifest>> resolveWith(const QString &videoId, const ClientProfile &profile);
 
@@ -35,7 +40,10 @@ public:
 
 private:
     using Promise = QPromise<Result<StreamManifest>>;
-    void tryProfile(const QString &videoId, qsizetype index, std::shared_ptr<Promise> promise, std::shared_ptr<QStringList> errors);
+    struct Attempt;
+    void start(std::shared_ptr<Attempt> attempt);
+    void tryProfile(std::shared_ptr<Attempt> attempt, qsizetype index);
+    QFuture<Result<StreamManifest>> request(const QString &videoId, const ClientProfile &profile, const QString &visitorData);
     void requestPlayer(const QString &videoId, const ClientProfile &profile, const QString &visitorData, std::shared_ptr<Promise> promise);
     void probe(StreamManifest manifest, const ClientProfile &profile, std::shared_ptr<Promise> promise);
 

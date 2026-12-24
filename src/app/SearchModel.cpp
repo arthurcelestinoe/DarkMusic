@@ -13,6 +13,10 @@ void SearchModel::search(const QString &query)
     if (query.trimmed().isEmpty()) {
         return;
     }
+    if (m_query != query) {
+        m_query = query;
+        Q_EMIT queryChanged();
+    }
     setBusy(true);
     setError({});
 

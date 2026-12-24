@@ -7,6 +7,8 @@
 #include <QTimeZone>
 #include <QVariant>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 namespace DarkMusic::Storage
@@ -14,19 +16,34 @@ namespace DarkMusic::Storage
 
 namespace
 {
-const QString TrackColumns = u"t.video_id, t.title, t.artists, t.album, t.duration, t.thumbnail"_s;
+const QString TrackColumns = u"t.video_id, t.title, t.artists, t.album, t.duration, t.thumbnail, t.album_id, t.artist_ids"_s;
+
+QStringList stringsFrom(const QVariant &json)
+{
+    QStringList strings;
+    for (const QJsonValue &value : QJsonDocument::fromJson(json.toByteArray()).array()) {
+        strings.append(value.toString());
+    }
+    return strings;
+}
+
+QString jsonFrom(const QStringList &strings)
+{
+    return QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(strings)).toJson(QJsonDocument::Compact));
+}
 
 Track trackFrom(const QSqlQuery &query)
 {
     Track t;
     t.videoId = query.value(0).toString();
     t.title = query.value(1).toString();
-    for (const QJsonValue &artist : QJsonDocument::fromJson(query.value(2).toByteArray()).array()) {
-        t.artists.append(artist.toString());
-    }
+    t.artists = stringsFrom(query.value(2));
     t.album = query.value(3).toString();
     t.durationSeconds = query.value(4).toInt();
     t.thumbnail = QUrl(query.value(5).toString());
+    t.albumId = query.value(6).toString();
+    t.artistIds = stringsFrom(query.value(7));
+    t.artistIds.resize(t.artists.size()); // rows from before the ids were kept
     return t;
 }
 
@@ -68,18 +85,30 @@ bool SqliteLibrary::upsertTrack(const Track &track)
     // Metadata from the service changes (thumbnails, titles): newest wins, but
     // a sparser source (no album, no duration) does not erase what we know.
     // An UPDATE, never a REPLACE: replacing deletes the row under its references.
-    return run(u"INSERT INTO tracks (video_id, title, artists, album, duration, thumbnail) VALUES (?, ?, ?, ?, ?, ?)"
+    // The ids go with what they name: the album id with a new album, artist ids
+    // kept only while the artists are the same and nothing newer links them.
+    const bool linksArtists = std::any_of(track.artistIds.cbegin(), track.artistIds.cend(), [](const QString &id) {
+        return !id.isEmpty();
+    });
+    return run(u"INSERT INTO tracks (video_id, title, artists, album, duration, thumbnail, album_id, artist_ids)"
+               " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
                " ON CONFLICT (video_id) DO UPDATE SET"
                " title = excluded.title, artists = excluded.artists,"
+               " album_id = CASE WHEN excluded.album_id <> '' THEN excluded.album_id"
+               "   WHEN excluded.album <> '' AND excluded.album <> album THEN '' ELSE album_id END,"
                " album = CASE WHEN excluded.album <> '' THEN excluded.album ELSE album END,"
+               " artist_ids = CASE WHEN excluded.artist_ids = '[]' AND excluded.artists = artists THEN artist_ids"
+               "   ELSE excluded.artist_ids END,"
                " duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE duration END,"
                " thumbnail = CASE WHEN excluded.thumbnail <> '' THEN excluded.thumbnail ELSE thumbnail END"_s,
                {track.videoId,
                 text(track.title),
-                QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(track.artists)).toJson(QJsonDocument::Compact)),
+                jsonFrom(track.artists),
                 text(track.album),
                 track.durationSeconds,
-                text(track.thumbnail.toString())});
+                text(track.thumbnail.toString()),
+                text(track.albumId),
+                linksArtists ? jsonFrom(track.artistIds) : u"[]"_s});
 }
 
 TrackList SqliteLibrary::queryTracks(const QString &sql, const QVariantList &bindings) const

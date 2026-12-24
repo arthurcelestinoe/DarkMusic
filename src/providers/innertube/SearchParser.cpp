@@ -34,27 +34,7 @@ QUrl coverUrl(const QString &url, int size)
     return QUrl(QString(url).replace(pattern, u"=w%1-h%1"_s.arg(size)));
 }
 
-// The page layout (tabs, shelves, "top result" cards) changes often; the item
-// renderer itself is stable. So collect every list item wherever it appears.
-static void collectItems(const QJsonValue &value, QList<QJsonObject> &items)
-{
-    if (value.isArray()) {
-        for (const QJsonValue &child : value.toArray()) {
-            collectItems(child, items);
-        }
-    } else if (value.isObject()) {
-        const QJsonObject object = value.toObject();
-        for (auto it = object.begin(); it != object.end(); ++it) {
-            if (it.key() == u"musicResponsiveListItemRenderer"_s) {
-                items.append(it.value().toObject());
-            } else {
-                collectItems(it.value(), items);
-            }
-        }
-    }
-}
-
-static std::optional<Track> parseItem(const QJsonObject &item)
+std::optional<Track> parseListItem(const QJsonObject &item)
 {
     Track track;
     track.videoId = at(item, u"playlistItemData.videoId").toString();
@@ -64,7 +44,7 @@ static std::optional<Track> parseItem(const QJsonObject &item)
                 .toString();
     }
     if (track.videoId.isEmpty()) {
-        return std::nullopt; // an artist, album or playlist entry
+        return std::nullopt; // an artist, album or playlist entry, or unplayable
     }
 
     const QJsonArray columns = item[u"flexColumns"_s].toArray();
@@ -77,8 +57,10 @@ static std::optional<Track> parseItem(const QJsonObject &item)
         const QString browseId = at(run, u"navigationEndpoint.browseEndpoint.browseId").toString();
         if (browseId.startsWith(u"UC"_s)) {
             track.artists.append(text);
+            track.artistIds.append(browseId);
         } else if (browseId.startsWith(u"MPRE"_s)) {
             track.album = text;
+            track.albumId = browseId;
         } else if (const int duration = parseDuration(text); duration >= 0) {
             track.durationSeconds = duration;
         } else if (!text.trimmed().isEmpty() && text.trimmed() != u"•"_s && text != u"Song"_s) {
@@ -87,13 +69,35 @@ static std::optional<Track> parseItem(const QJsonObject &item)
     }
     if (track.artists.isEmpty() && !unlinked.isEmpty()) {
         track.artists.append(unlinked.first());
+        track.artistIds.append(QString());
     }
 
-    const QJsonArray thumbnails = at(item, u"thumbnail.musicThumbnailRenderer.thumbnail.thumbnails").toArray();
-    if (!thumbnails.isEmpty()) {
-        track.thumbnail = coverUrl(thumbnails.last()[u"url"_s].toString());
+    // Artist pages put the album in a later column ("plays" sit in between,
+    // which must not pass for an artist), album pages the duration in a fixed one.
+    for (qsizetype i = 2; i < columns.size(); ++i) {
+        for (const QJsonValue &run : at(columns.at(i), u"musicResponsiveListItemFlexColumnRenderer.text.runs").toArray()) {
+            const QString browseId = at(run, u"navigationEndpoint.browseEndpoint.browseId").toString();
+            if (track.album.isEmpty() && browseId.startsWith(u"MPRE"_s)) {
+                track.album = run[u"text"_s].toString();
+                track.albumId = browseId;
+            }
+        }
     }
+    for (const QJsonValue &column : item[u"fixedColumns"_s].toArray()) {
+        const int duration = parseDuration(runsText(at(column, u"musicResponsiveListItemFixedColumnRenderer.text.runs")));
+        if (track.durationSeconds == 0 && duration >= 0) {
+            track.durationSeconds = duration;
+        }
+    }
+
+    track.thumbnail = largestThumbnail(at(item, u"thumbnail.musicThumbnailRenderer.thumbnail.thumbnails"));
     return track;
+}
+
+QUrl largestThumbnail(const QJsonValue &thumbnails)
+{
+    const QJsonArray list = thumbnails.toArray();
+    return list.isEmpty() ? QUrl() : coverUrl(list.last()[u"url"_s].toString());
 }
 
 Result<TrackList> parseSongSearch(const QByteArray &json)
@@ -104,12 +108,9 @@ Result<TrackList> parseSongSearch(const QByteArray &json)
         return fail(Error::Kind::Parse, u"invalid search response: "_s + error.errorString());
     }
 
-    QList<QJsonObject> items;
-    collectItems(doc[u"contents"_s], items);
-
     TrackList tracks;
-    for (const QJsonObject &item : std::as_const(items)) {
-        if (auto track = parseItem(item)) {
+    for (const QJsonObject &item : findAll(doc[u"contents"_s], u"musicResponsiveListItemRenderer")) {
+        if (auto track = parseListItem(item)) {
             tracks.append(std::move(*track));
         }
     }

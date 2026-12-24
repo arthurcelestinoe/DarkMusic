@@ -6,6 +6,8 @@
 #include <QNetworkRequest>
 #include <QObject>
 
+#include <memory>
+
 class QNetworkAccessManager;
 
 namespace DarkMusic::InnerTube
@@ -19,11 +21,20 @@ public:
     explicit YTMusicProvider(QNetworkAccessManager *network, QObject *parent = nullptr);
 
     QFuture<Result<TrackList>> searchSongs(const QString &query) override;
+    QFuture<Result<CatalogItemList>> searchCatalog(const QString &query, CatalogItem::Kind kind) override;
+    QFuture<Result<Album>> album(const QString &id) override;
+    QFuture<Result<Artist>> artist(const QString &id) override;
+    QFuture<Result<TrackList>> playlistTracks(const QString &id) override;
     QUrl coverAtSize(const QUrl &cover, int size) const override;
 
 private:
     QNetworkRequest request(QStringView endpoint) const;
+    //! POSTs `body` (plus the client context) to an endpoint.
+    QFuture<Result<QByteArray>> post(QStringView endpoint, QJsonObject body);
     QJsonObject context() const;
+    struct PlaylistFetch;
+    //! Fetches one page of a playlist into `fetch`, then the next, until done.
+    void fetchPlaylistPage(QJsonObject body, std::shared_ptr<PlaylistFetch> fetch);
 
     QNetworkAccessManager *m_network;
 };

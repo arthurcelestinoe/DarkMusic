@@ -1,6 +1,9 @@
 // darkmusic-cli: exercises the backends without the GUI.
 //
 //   darkmusic-cli search "daft punk"
+//   darkmusic-cli albums "daft punk"             # or: artists
+//   darkmusic-cli album MPREb_7ltM34kr0mH        # or: artist UCRr1xG_2WIDs18a6cIiCxeA
+//   darkmusic-cli playlist VLOLAK5uy_...           # all pages of a list, e.g. an artist's songs
 //   darkmusic-cli resolve dQw4w9WgXcQ            # fallback chain, like the app
 //   darkmusic-cli resolve dQw4w9WgXcQ --all      # test every client separately
 //   darkmusic-cli resolve dQw4w9WgXcQ --clients my-clients.json
@@ -96,6 +99,74 @@ int search(InnerTube::YTMusicProvider &provider, const QString &query)
     return qApp->exec();
 }
 
+void printTracks(const TrackList &tracks)
+{
+    for (const Track &t : tracks) {
+        out() << "  " << t.videoId << "  " << formatDuration(t.durationSeconds).rightJustified(5) << "  " << t.title << " — "
+              << t.artists.join(u", "_s);
+        if (!t.album.isEmpty()) {
+            out() << "  [" << t.album << ']';
+        }
+        out() << '\n';
+    }
+}
+
+void printItems(const CatalogItemList &items)
+{
+    for (const CatalogItem &item : items) {
+        out() << "  " << item.id << "  " << item.title << "  (" << item.subtitle << ")\n";
+    }
+}
+
+// Runs a provider call and prints its result, or the error.
+template<typename T, typename Print>
+int show(QFuture<Result<T>> future, Print print)
+{
+    future.then(qApp, [print](const Result<T> &result) {
+        if (!result) {
+            out() << "error: " << result.error().message << Qt::endl;
+            quit(1);
+            return;
+        }
+        print(*result);
+        out().flush();
+        quit(0);
+    });
+    return qApp->exec();
+}
+
+int browse(InnerTube::YTMusicProvider &provider, const QString &command, const QString &argument)
+{
+    if (command == u"albums"_s || command == u"artists"_s) {
+        const auto kind = command == u"albums"_s ? CatalogItem::Kind::Album : CatalogItem::Kind::Artist;
+        return show(provider.searchCatalog(argument, kind), [](const CatalogItemList &items) {
+            printItems(items);
+            out() << items.size() << " results\n";
+        });
+    }
+    if (command == u"album"_s) {
+        return show(provider.album(argument), [](const Album &album) {
+            out() << album.title << " — " << album.artists.join(u", "_s) << " (" << album.artistId << ")  " << album.type << ' ' << album.year << '\n'
+                  << album.thumbnail.toString() << '\n';
+            printTracks(album.tracks);
+        });
+    }
+    if (command == u"playlist"_s) {
+        return show(provider.playlistTracks(argument), [](const TrackList &tracks) {
+            printTracks(tracks);
+            out() << tracks.size() << " tracks\n";
+        });
+    }
+    return show(provider.artist(argument), [](const Artist &artist) {
+        out() << artist.name << "  songs: " << artist.songsId << '\n' << artist.thumbnail.toString() << '\n' << artist.description.left(100) << "…\nTop songs:\n";
+        printTracks(artist.topSongs);
+        for (const Shelf &shelf : artist.shelves) {
+            out() << shelf.title << ":\n";
+            printItems(shelf.items);
+        }
+    });
+}
+
 int resolve(StreamResolver &resolver, const QString &videoId, bool verbose)
 {
     QElapsedTimer timer;
@@ -156,8 +227,8 @@ int main(int argc, char *argv[])
     QCommandLineParser parser;
     parser.setApplicationDescription(u"DarkMusic backend diagnostics"_s);
     parser.addHelpOption();
-    parser.addPositionalArgument(u"command"_s, u"search <query> | resolve <videoId>"_s);
-    parser.addPositionalArgument(u"argument"_s, u"query or video id"_s);
+    parser.addPositionalArgument(u"command"_s, u"search|albums|artists <query> | album|artist|playlist <id> | resolve <videoId>"_s);
+    parser.addPositionalArgument(u"argument"_s, u"query or id"_s);
     const QCommandLineOption allOption(u"all"_s, u"resolve: test every client separately"_s);
     const QCommandLineOption clientsOption(u"clients"_s, u"resolve: client profiles JSON to use"_s, u"file"_s);
     const QCommandLineOption verboseOption({u"v"_s, u"verbose"_s}, u"print stream URLs"_s);
@@ -177,6 +248,10 @@ int main(int argc, char *argv[])
     if (command == u"search"_s) {
         InnerTube::YTMusicProvider provider(&network);
         return search(provider, argument);
+    }
+    if (const QStringList browsing{u"albums"_s, u"artists"_s, u"album"_s, u"artist"_s, u"playlist"_s}; browsing.contains(command)) {
+        InnerTube::YTMusicProvider provider(&network);
+        return browse(provider, command, argument);
     }
 
     if (command == u"resolve"_s) {

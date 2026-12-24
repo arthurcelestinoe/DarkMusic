@@ -42,6 +42,7 @@ public:
     QHash<QString, QUrl> urls;
     QStringList resolved;
     QStringList invalidated;
+    QHash<QString, int> failures; //!< how many resolves of an id fail first
     bool manual = false;
     QList<std::pair<QString, std::shared_ptr<QPromise<Answer>>>> pending;
 
@@ -64,6 +65,12 @@ public:
     void answer()
     {
         for (const auto &[id, promise] : std::exchange(pending, {})) {
+            if (failures.value(id) > 0) {
+                --failures[id];
+                promise->addResult(Answer(fail(Error::Kind::Network, u"offline"_s)));
+                promise->finish();
+                continue;
+            }
             StreamManifest m;
             m.videoId = id;
             AudioStream s;

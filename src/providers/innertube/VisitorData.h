@@ -28,8 +28,11 @@ public:
     //! (callers then go on without it).
     QFuture<QString> get();
 
-    //! Drops the cached token, e.g. after the service stops accepting it.
-    void invalidate();
+    void setNetwork(QNetworkAccessManager *network) { m_network = network; }
+
+    //! Drops the token after the service refused it, unless it has been
+    //! replaced already (several requests may notice at once).
+    void invalidate(const QString &rejected);
 
 private:
     QNetworkAccessManager *m_network;

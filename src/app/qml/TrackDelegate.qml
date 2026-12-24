@@ -19,6 +19,9 @@ Controls.ItemDelegate {
     required property url thumbnail
     required property bool favorite
     property bool removable: false
+    //! Off where every row has the same cover, or album (an album's page).
+    property bool showThumbnail: true
+    property bool showAlbum: true
     //! The row of the queue that is playing.
     property bool current: false
 
@@ -37,12 +40,30 @@ Controls.ItemDelegate {
         id: menuComponent
 
         Controls.Menu {
+            id: menu
             onClosed: destroy()
 
             Controls.MenuItem {
                 text: i18n("Add to playlist…")
                 icon.name: "media-playlist-append"
                 onTriggered: App.playlists.choosePlaylistFor(trackRow.listModel, trackRow.index)
+            }
+
+            // "Go to" the album and each artist the service links. Not to the
+            // album on its own page (showAlbum off).
+            Instantiator {
+                model: App.trackLinks(trackRow.listModel, trackRow.index)
+                    .filter(link => trackRow.showAlbum || link.kind !== "album")
+                delegate: Controls.MenuItem {
+                    required property var modelData
+                    text: modelData.kind === "album" ? i18n("Go to album: %1", modelData.title)
+                                                     : i18n("Go to artist: %1", modelData.title)
+                    icon.name: modelData.kind === "album" ? "view-media-album-cover" : "view-media-artist"
+                    onTriggered: App.catalogRequested(modelData.kind, modelData.itemId, modelData.title)
+                }
+                // After "Add to playlist…".
+                onObjectAdded: (index, object) => menu.insertItem(index + 1, object)
+                onObjectRemoved: (index, object) => menu.removeItem(object)
             }
             Controls.MenuItem {
                 text: i18n("Remove from this playlist")
@@ -58,6 +79,7 @@ Controls.ItemDelegate {
         spacing: Kirigami.Units.largeSpacing
 
         Image {
+            visible: trackRow.showThumbnail
             source: trackRow.thumbnail
             Layout.preferredWidth: Kirigami.Units.iconSizes.large
             Layout.preferredHeight: Kirigami.Units.iconSizes.large
@@ -77,7 +99,7 @@ Controls.ItemDelegate {
                 Layout.fillWidth: true
             }
             Controls.Label {
-                text: trackRow.album ? trackRow.artists + " · " + trackRow.album : trackRow.artists
+                text: trackRow.album && trackRow.showAlbum ? trackRow.artists + " · " + trackRow.album : trackRow.artists
                 elide: Text.ElideRight
                 opacity: 0.7
                 Layout.fillWidth: true

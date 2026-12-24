@@ -8,6 +8,7 @@
 #include "storage/SqliteLibrary.h"
 
 #include <QNetworkAccessManager>
+#include <QPromise>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -46,6 +47,79 @@ public:
     QFuture<Result<TrackList>> searchSongs(const QString &) override
     {
         return QtFuture::makeReadyValueFuture(Result<TrackList>(TrackList{}));
+    }
+    QFuture<Result<CatalogItemList>> searchCatalog(const QString &, CatalogItem::Kind) override
+    {
+        return QtFuture::makeReadyValueFuture(Result<CatalogItemList>(CatalogItemList{}));
+    }
+    QFuture<Result<Album>> album(const QString &) override
+    {
+        return QtFuture::makeReadyValueFuture(Result<Album>(fail(Error::Kind::Network, u"offline"_s)));
+    }
+    QFuture<Result<Artist>> artist(const QString &) override
+    {
+        return QtFuture::makeReadyValueFuture(Result<Artist>(fail(Error::Kind::Network, u"offline"_s)));
+    }
+    QFuture<Result<TrackList>> playlistTracks(const QString &) override
+    {
+        return QtFuture::makeReadyValueFuture(Result<TrackList>(fail(Error::Kind::Network, u"offline"_s)));
+    }
+};
+
+//! Answers catalogue requests when told to, in any order.
+class FakeCatalog : public NoProvider
+{
+public:
+    QList<std::pair<QString, std::shared_ptr<QPromise<Result<CatalogItemList>>>>> searches;
+    bool failAlbum = false;
+
+    QFuture<Result<CatalogItemList>> searchCatalog(const QString &query, CatalogItem::Kind) override
+    {
+        auto promise = std::make_shared<QPromise<Result<CatalogItemList>>>();
+        promise->start();
+        searches.append({query, promise});
+        return promise->future();
+    }
+    void answerSearch(int i)
+    {
+        CatalogItem item;
+        item.id = u"MPREb_"_s + searches[i].first;
+        item.title = searches[i].first;
+        searches[i].second->addResult(Result<CatalogItemList>(CatalogItemList{item}));
+        searches[i].second->finish();
+    }
+    QFuture<Result<Album>> album(const QString &id) override
+    {
+        if (failAlbum) {
+            return QtFuture::makeReadyValueFuture(Result<Album>(fail(Error::Kind::Network, u"offline"_s)));
+        }
+        Album album;
+        album.id = id;
+        album.title = u"Discovery"_s;
+        album.artists = {u"Daft Punk"_s};
+        album.artistId = u"UC1"_s;
+        album.tracks = {track(u"a"_s), track(u"b"_s)};
+        return QtFuture::makeReadyValueFuture(Result<Album>(album));
+    }
+    QFuture<Result<Artist>> artist(const QString &id) override
+    {
+        Artist artist;
+        artist.id = id;
+        artist.name = u"Daft Punk"_s;
+        artist.topSongs = {track(u"t"_s)};
+        CatalogItem item;
+        item.id = u"MPREb_1"_s;
+        artist.shelves = {Shelf{u"Albums"_s, {item}}};
+        return QtFuture::makeReadyValueFuture(Result<Artist>(artist));
+    }
+    QFuture<Result<TrackList>> playlistTracks(const QString &) override
+    {
+        Track linked = track(u"l"_s);
+        linked.artists = {u"Daft Punk"_s, u"Unlinked"_s};
+        linked.artistIds = {u"UC1"_s, QString()};
+        linked.album = u"Discovery"_s;
+        linked.albumId = u"MPREb_1"_s;
+        return QtFuture::makeReadyValueFuture(Result<TrackList>(TrackList{linked, track(u"m"_s)}));
     }
 };
 
@@ -204,6 +278,96 @@ private Q_SLOTS:
         QTRY_COMPARE(player.state(), Player::State::Playing);
         app.playPause();
         QTRY_COMPARE(player.state(), Player::State::Paused);
+    }
+
+    void catalogSearchKeepsTheLatest()
+    {
+        FakeCatalog provider;
+        CatalogSearchModel model(&provider, CatalogItem::Kind::Album);
+        model.search(u"old"_s);
+        model.search(u"new"_s);
+        QCOMPARE(model.query(), u"new"_s);
+        QVERIFY(model.busy());
+        provider.answerSearch(1);
+        QTRY_VERIFY(!model.busy());
+        provider.answerSearch(0); // late: must not replace the newer results
+        QTest::qWait(50);
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.index(0).data(CatalogListModel::TitleRole).toString(), u"new"_s);
+        QCOMPARE(model.index(0).data(CatalogListModel::KindRole).toString(), u"album"_s);
+    }
+
+    void albumAndArtistPages()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        FakeResolver resolver;
+        Player player(&resolver);
+        FakeCatalog provider;
+        AppContext context(&provider, &library, &player);
+
+        std::unique_ptr<AlbumDetails> album(context.album(u"MPREb_x"_s));
+        QTRY_VERIFY(!album->busy());
+        QCOMPARE(album->title(), u"Discovery"_s);
+        QCOMPARE(album->artists(), u"Daft Punk"_s);
+        QCOMPARE(album->tracks()->rowCount(), 2);
+        // Played from the album: the queue is the album.
+        context.play(album->tracks(), 1);
+        QCOMPARE(player.currentTrack().videoId, u"b"_s);
+        QCOMPARE(ids(context.queue()->tracks()), u"ab"_s);
+
+        std::unique_ptr<ArtistDetails> artist(context.artist(u"UC1"_s));
+        QTRY_VERIFY(!artist->busy());
+        QCOMPARE(artist->name(), u"Daft Punk"_s);
+        QCOMPARE(artist->topSongs()->rowCount(), 1);
+        QCOMPARE(artist->shelves().size(), 1);
+        const QVariantMap shelf = artist->shelves().first().toMap();
+        QCOMPARE(shelf.value(u"title"_s).toString(), u"Albums"_s);
+        QCOMPARE(qobject_cast<CatalogListModel *>(shelf.value(u"items"_s).value<QObject *>())->rowCount(), 1);
+    }
+
+    void songListAndTrackLinks()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        FakeResolver resolver;
+        Player player(&resolver);
+        FakeCatalog provider;
+        AppContext context(&provider, &library, &player);
+
+        std::unique_ptr<SongListDetails> songs(context.songs(u"VLx"_s));
+        QTRY_VERIFY(!songs->busy());
+        QCOMPARE(songs->tracks()->rowCount(), 2);
+
+        // Album first, then each artist with a page; "Unlinked" has none.
+        const QVariantList links = context.trackLinks(songs->tracks(), 0);
+        QCOMPARE(links.size(), 2);
+        QCOMPARE(links[0].toMap().value(u"kind"_s).toString(), u"album"_s);
+        QCOMPARE(links[0].toMap().value(u"itemId"_s).toString(), u"MPREb_1"_s);
+        QCOMPARE(links[0].toMap().value(u"title"_s).toString(), u"Discovery"_s);
+        QCOMPARE(links[1].toMap().value(u"kind"_s).toString(), u"artist"_s);
+        QCOMPARE(links[1].toMap().value(u"itemId"_s).toString(), u"UC1"_s);
+        QVERIFY(context.trackLinks(songs->tracks(), 1).isEmpty());
+        QVERIFY(context.trackLinks(songs->tracks(), 5).isEmpty());
+
+        context.play(songs->tracks(), 0);
+        QCOMPARE(context.currentTrackLinks().size(), 2);
+    }
+
+    void albumErrorAndRetry()
+    {
+        FakeCatalog provider;
+        provider.failAlbum = true;
+        AlbumDetails album(&provider, nullptr, u"MPREb_x"_s);
+        QTRY_COMPARE(album.errorString(), u"offline"_s);
+        QVERIFY(!album.busy());
+        provider.failAlbum = false;
+        album.reload();
+        QTRY_VERIFY(!album.busy());
+        QVERIFY(album.errorString().isEmpty());
+        QCOMPARE(album.tracks()->rowCount(), 2);
     }
 
     void mediaControls()

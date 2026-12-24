@@ -61,6 +61,15 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seek(qint64 positionMs);
 
+    //! The network is back, or changed: a track still waiting for its stream
+    //! starts over at once (its requests may hang on the old network), and so
+    //! does one that could not be resolved a short while ago.
+    void retryLoading();
+
+    //! The wait before the second attempt to resolve a track; each later
+    //! attempt waits once more as long.
+    void setResolveRetryDelay(int ms) { m_retryDelayMs = ms; }
+
 Q_SIGNALS:
     void stateChanged();
     void trackChanged();
@@ -89,6 +98,7 @@ private:
 
     void setUpDeck(Deck &deck);
     void load(Deck &deck, const QString &videoId);
+    void resolve(Deck &deck, quint64 request, int attempt);
     void clearStandby();
     void checkNearEnd(qint64 position);
     void setState(State state, const QString &error = {});
@@ -101,6 +111,8 @@ private:
     State m_state = State::Idle;
     QString m_error;
     quint64 m_plays = 0; //!< counts play() and stop(), to notice one made by a listener
+    int m_retryDelayMs = 3'000;
+    QElapsedTimer m_resolveFailed; //!< since the active track could not be resolved
     bool m_retried = false; //!< one fresh resolve allowed after a playback error
     bool m_started = false;
     bool m_nearEnd = false;

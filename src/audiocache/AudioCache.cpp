@@ -13,6 +13,8 @@ namespace DarkMusic
 {
 
 static constexpr qint64 MinFreeBytes = 200LL * 1024 * 1024;
+// More than AudioProxy keeps downloads for: older ones cannot complete anymore.
+static constexpr qsizetype MaxPlayedWhileDownloading = 16;
 
 // Ids come from the network and become file names.
 static bool isSafe(const QString &videoId)
@@ -60,6 +62,7 @@ std::optional<QString> AudioCache::find(const QString &videoId) const
 
 void AudioCache::remove(const QString &videoId)
 {
+    m_playedWhileDownloading.removeAll(videoId);
     if (isSafe(videoId)) {
         QFile::remove(path(videoId));
     }
@@ -80,13 +83,17 @@ void AudioCache::notePlayed(const QString &videoId)
         stamp(videoId, QDateTime::currentDateTimeUtc());
         prune();
     } else {
-        m_playedWhileDownloading.insert(videoId);
+        m_playedWhileDownloading.removeAll(videoId);
+        m_playedWhileDownloading.append(videoId);
+        if (m_playedWhileDownloading.size() > MaxPlayedWhileDownloading) {
+            m_playedWhileDownloading.removeFirst();
+        }
     }
 }
 
 void AudioCache::noteAdded(const QString &videoId)
 {
-    if (m_playedWhileDownloading.remove(videoId)) {
+    if (m_playedWhileDownloading.removeAll(videoId) > 0) {
         stamp(videoId, QDateTime::currentDateTimeUtc());
         prune();
     } else {

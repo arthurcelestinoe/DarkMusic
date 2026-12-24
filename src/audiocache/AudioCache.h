@@ -2,7 +2,7 @@
 
 #include <QDir>
 #include <QObject>
-#include <QSet>
+#include <QStringList>
 
 #include <optional>
 
@@ -46,7 +46,8 @@ private:
 
     QDir m_dir;
     int m_limit;
-    QSet<QString> m_playedWhileDownloading;
+    //! Newest last. Bounded: a skipped track's download never completes.
+    QStringList m_playedWhileDownloading;
 };
 
 } // namespace DarkMusic

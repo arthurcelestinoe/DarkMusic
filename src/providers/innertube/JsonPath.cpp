@@ -34,4 +34,42 @@ QString runsText(const QJsonValue &runs)
     return text;
 }
 
+static void collect(const QJsonValue &value, QStringView renderer, QList<QJsonObject> &found, bool firstOnly)
+{
+    if (value.isArray()) {
+        for (const QJsonValue &child : value.toArray()) {
+            collect(child, renderer, found, firstOnly);
+            if (firstOnly && !found.isEmpty()) {
+                return;
+            }
+        }
+    } else if (value.isObject()) {
+        const QJsonObject object = value.toObject();
+        for (auto it = object.begin(); it != object.end(); ++it) {
+            if (it.key() == renderer) {
+                found.append(it.value().toObject());
+            } else {
+                collect(it.value(), renderer, found, firstOnly);
+            }
+            if (firstOnly && !found.isEmpty()) {
+                return;
+            }
+        }
+    }
+}
+
+QList<QJsonObject> findAll(const QJsonValue &value, QStringView renderer)
+{
+    QList<QJsonObject> found;
+    collect(value, renderer, found, false);
+    return found;
+}
+
+QJsonObject findFirst(const QJsonValue &value, QStringView renderer)
+{
+    QList<QJsonObject> found;
+    collect(value, renderer, found, true);
+    return found.value(0);
+}
+
 } // namespace DarkMusic::InnerTube

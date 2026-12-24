@@ -19,6 +19,9 @@ add_test(NAME platform_test COMMAND platform_test)
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Qml)
 add_executable(app_test app_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/AppContext.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/CatalogDetails.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/CatalogListModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/CatalogSearchModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/MediaControlsBridge.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistListModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistManager.cpp

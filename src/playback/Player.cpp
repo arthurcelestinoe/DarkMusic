@@ -2,6 +2,7 @@
 
 #include <QAudioOutput>
 #include <QMediaPlayer>
+#include <QTimer>
 
 #include <utility>
 
@@ -17,6 +18,14 @@ static constexpr qint64 NearEndMs = 30'000;
 // A preloaded track older than this (the user paused, or seeked back) is loaded
 // again: the server may have closed its connection.
 static constexpr qint64 PreloadMaxAgeMs = 60'000;
+// Switching between Wi-Fi and mobile data takes the network away for a few
+// seconds; a track that starts then would otherwise end playback. With the
+// default delay, the last attempt comes about 9 s after the first: on a test
+// phone, mobile data had no route for ~4 s after Android reported it connected.
+static constexpr int ResolveAttempts = 3;
+// A track that failed to resolve this recently starts on its own when the
+// network comes back; later, playback starting by itself would surprise.
+static constexpr qint64 ResumeAfterFailureMs = 60'000;
 
 Player::Player(StreamResolver *resolver, QObject *parent)
     : QObject(parent)
@@ -158,14 +167,28 @@ void Player::load(Deck &deck, const QString &videoId)
     deck.loaded.invalidate();
     const quint64 request = ++deck.request;
     deck.media->stop();
+    resolve(deck, request, 1);
+}
 
-    m_resolver->resolve(videoId).then(this, [this, &deck, request](const Result<StreamManifest> &manifest) {
+void Player::resolve(Deck &deck, quint64 request, int attempt)
+{
+    m_resolver->resolve(deck.videoId).then(this, [this, &deck, request, attempt](const Result<StreamManifest> &manifest) {
         if (request != deck.request) {
             return; // the deck was given something else meanwhile
         }
         const auto stream = manifest ? manifest->pick(StreamManifest::Quality::High) : std::nullopt;
+        if (!stream && attempt < ResolveAttempts) {
+            // Stays Loading meanwhile; another play() or stop() cancels it.
+            QTimer::singleShot(m_retryDelayMs * attempt, this, [this, &deck, request, attempt] {
+                if (request == deck.request) {
+                    resolve(deck, request, attempt + 1);
+                }
+            });
+            return;
+        }
         if (!stream) {
             if (&deck == m_active) {
+                m_resolveFailed.start();
                 setState(State::Error, manifest ? u"No playable audio stream"_s : manifest.error().message);
             } else {
                 clearStandby();
@@ -183,6 +206,24 @@ void Player::load(Deck &deck, const QString &videoId)
             deck.media->play();
         }
     });
+}
+
+void Player::retryLoading()
+{
+    // A deck without a source is still resolving, or waiting to try again.
+    if (!m_standby->videoId.isEmpty() && !m_standby->loaded.isValid()) {
+        load(*m_standby, m_standby->videoId);
+    }
+    if (m_active->videoId.isEmpty() || m_active->loaded.isValid() || m_state == State::Idle) {
+        return; // Idle: stopped while loading
+    }
+    if (m_state == State::Error) {
+        if (!m_resolveFailed.isValid() || m_resolveFailed.hasExpired(ResumeAfterFailureMs)) {
+            return;
+        }
+        setState(State::Loading);
+    }
+    load(*m_active, m_active->videoId);
 }
 
 void Player::clearStandby()

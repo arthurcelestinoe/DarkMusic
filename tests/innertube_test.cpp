@@ -1,12 +1,23 @@
-// Offline tests: parsers and selection logic, no network.
+// Offline tests: parsers and selection logic, and the resolver against a local
+// server standing in for YouTube.
 
 #include "core/StreamManifest.h"
+#include "providers/innertube/CatalogParser.h"
 #include "providers/innertube/ClientProfile.h"
+#include "providers/innertube/YTMusicProvider.h"
+#include "providers/innertube/InnerTubeStreamResolver.h"
 #include "providers/innertube/PlayerResponse.h"
 #include "providers/innertube/SearchParser.h"
 #include "providers/innertube/VisitorData.h"
 
 #include <QFile>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -22,11 +33,249 @@ static QByteArray fixture(const char *name)
     return file.readAll();
 }
 
+namespace
+{
+
+const QString FixtureVisitor = u"CgtTESTVISITOR%3D%3D"_s; // in sw_js_data.txt
+
+//! Stands in for YouTube: /player, /sw.js_data and one audio stream.
+class FakeYouTube : public QTcpServer
+{
+public:
+    QString acceptedVisitor = FixtureVisitor; //!< empty: refuses every one
+    qint64 audioSize = 1000;
+    bool sendLength = true;
+    int playerRequests = 0;
+    int visitorFetches = 0;
+    int browseRequests = 0;
+    bool failContinuation = false;
+
+    FakeYouTube()
+    {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            QTcpSocket *socket = nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            auto buffer = std::make_shared<QByteArray>();
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket, buffer] {
+                buffer->append(socket->readAll());
+                const qsizetype end = buffer->indexOf("\r\n\r\n");
+                if (end < 0) {
+                    return;
+                }
+                const QByteArray head = buffer->first(end).toLower();
+                const qsizetype at = head.indexOf("content-length: ");
+                const qsizetype length = at < 0 ? 0 : head.mid(at + 16, head.indexOf("\r\n", at) - at - 16).toLongLong();
+                if (buffer->size() < end + 4 + length) {
+                    return;
+                }
+                answer(socket, buffer->first(end), buffer->mid(end + 4, length));
+            });
+        });
+        listen(QHostAddress::LocalHost);
+    }
+
+    QUrl url(const QString &path) const
+    {
+        return QUrl(u"http://127.0.0.1:%1%2"_s.arg(serverPort()).arg(path));
+    }
+
+private:
+    static void reply(QTcpSocket *socket, const QByteArray &status, const QByteArray &body, const QByteArray &headers = {})
+    {
+        socket->write("HTTP/1.1 " + status + "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n" + headers
+                      + "\r\n" + body);
+        socket->disconnectFromHost();
+    }
+
+    void answer(QTcpSocket *socket, const QByteArray &head, const QByteArray &body)
+    {
+        const QByteArray target = head.split(' ').value(1);
+        if (target.startsWith("/youtubei/v1/browse")) {
+            ++browseRequests;
+            if (!QJsonDocument::fromJson(body)[u"continuation"_s].isString()) {
+                reply(socket, "200 OK", fixture("browse_playlist.json"));
+            } else if (failContinuation) {
+                reply(socket, "500 Internal Server Error", {});
+            } else {
+                reply(socket, "200 OK", fixture("browse_playlist_continuation.json"));
+            }
+        } else if (target.startsWith("/sw.js_data")) {
+            ++visitorFetches;
+            reply(socket, "200 OK", fixture("sw_js_data.txt"));
+        } else if (target.startsWith("/player")) {
+            ++playerRequests;
+            const QString visitor = QJsonDocument::fromJson(body)[u"context"_s][u"client"_s][u"visitorData"_s].toString();
+            reply(socket, "200 OK", QJsonDocument(visitor == acceptedVisitor && !visitor.isEmpty() ? playable() : refused()).toJson());
+        } else if (target.startsWith("/audio")) {
+            const QByteArray lower = head.toLower();
+            const qsizetype at = lower.indexOf("range: bytes=") + 13;
+            const QList<QByteArray> range = lower.mid(at, lower.indexOf('\n', at) - at).trimmed().split('-');
+            const qint64 first = range.value(0).toLongLong();
+            if (first >= audioSize) {
+                reply(socket, "416 Range Not Satisfiable", {}, "Content-Range: bytes */" + QByteArray::number(audioSize) + "\r\n");
+                return;
+            }
+            const qint64 last = std::min(range.value(1).toLongLong(), audioSize - 1);
+            reply(socket, "206 Partial Content", QByteArray(last - first + 1, 'a'),
+                  "Content-Range: bytes " + QByteArray::number(first) + '-' + QByteArray::number(last) + '/' + QByteArray::number(audioSize) + "\r\n");
+        } else {
+            reply(socket, "404 Not Found", {});
+        }
+    }
+
+    QJsonObject playable() const
+    {
+        QJsonObject format{
+            {u"itag"_s, 251},
+            {u"mimeType"_s, u"audio/webm; codecs=\"opus\""_s},
+            {u"bitrate"_s, 1000},
+            {u"url"_s, url(u"/audio"_s).toString()},
+        };
+        if (sendLength) {
+            format.insert(u"contentLength"_s, QString::number(audioSize));
+        }
+        return QJsonObject{
+            {u"playabilityStatus"_s, QJsonObject{{u"status"_s, u"OK"_s}}},
+            {u"videoDetails"_s, QJsonObject{{u"videoId"_s, u"abc"_s}}},
+            {u"streamingData"_s, QJsonObject{{u"adaptiveFormats"_s, QJsonArray{format}}}},
+        };
+    }
+
+    static QJsonObject refused()
+    {
+        return QJsonObject{{u"playabilityStatus"_s,
+                            QJsonObject{{u"status"_s, u"LOGIN_REQUIRED"_s}, {u"reason"_s, u"Sign in to confirm you're not a bot"_s}}}};
+    }
+};
+
+//! Sends what is meant for www.youtube.com to the fake.
+class RedirectingNetwork : public QNetworkAccessManager
+{
+public:
+    explicit RedirectingNetwork(const FakeYouTube *fake)
+        : m_fake(fake)
+    {
+    }
+
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &original, QIODevice *data) override
+    {
+        QNetworkRequest request(original);
+        if (request.url().host() == u"www.youtube.com"_s || request.url().host() == u"music.youtube.com"_s) {
+            request.setUrl(m_fake->url(request.url().path()));
+        }
+        return QNetworkAccessManager::createRequest(op, request, data);
+    }
+
+private:
+    const FakeYouTube *m_fake;
+};
+
+class MemoryStore : public KeyValueStore
+{
+public:
+    QHash<QString, QString> values;
+
+    std::optional<QString> value(const QString &key) const override
+    {
+        return values.contains(key) ? std::optional(values.value(key)) : std::nullopt;
+    }
+    void setValue(const QString &key, const QString &value, const QDateTime &) override
+    {
+        values.insert(key, value);
+    }
+    void remove(const QString &key) override
+    {
+        values.remove(key);
+    }
+};
+
+} // namespace
+
 class InnerTubeTest : public QObject
 {
     Q_OBJECT
 
+    static QList<ClientProfile> profiles(const FakeYouTube &fake)
+    {
+        QList<ClientProfile> result;
+        for (const QString &id : {u"one"_s, u"two"_s}) {
+            ClientProfile profile;
+            profile.id = id;
+            profile.url = fake.url(u"/player"_s);
+            profile.client = QJsonObject{{u"clientName"_s, id}, {u"clientVersion"_s, u"1"_s}};
+            result.append(profile);
+        }
+        return result;
+    }
+
+    static Result<StreamManifest> resolve(InnerTubeStreamResolver &resolver)
+    {
+        auto future = resolver.resolve(u"abc"_s);
+        if (!QTest::qWaitFor([&] { return future.isFinished(); }, 10'000)) {
+            return fail(Error::Kind::Network, u"timed out"_s);
+        }
+        return future.result();
+    }
+
 private Q_SLOTS:
+    void keepsAcceptedVisitorData()
+    {
+        FakeYouTube fake;
+        RedirectingNetwork network(&fake);
+        MemoryStore store;
+        store.values.insert(u"innertube.visitorData"_s, FixtureVisitor);
+        InnerTubeStreamResolver resolver(&network, profiles(fake), &store);
+
+        const auto result = resolve(resolver);
+        QVERIFY2(result, result ? "" : qPrintable(result.error().message));
+        QCOMPARE(fake.playerRequests, 1);
+        QCOMPARE(fake.visitorFetches, 0);
+    }
+
+    void renewsRefusedVisitorData()
+    {
+        FakeYouTube fake;
+        RedirectingNetwork network(&fake);
+        MemoryStore store;
+        store.values.insert(u"innertube.visitorData"_s, u"STALE"_s);
+        InnerTubeStreamResolver resolver(&network, profiles(fake), &store);
+
+        const auto result = resolve(resolver);
+        QVERIFY2(result, result ? "" : qPrintable(result.error().message));
+        QCOMPARE(fake.playerRequests, 3); // both clients refused, then the first with the new one
+        QCOMPARE(fake.visitorFetches, 1);
+        QCOMPARE(store.values.value(u"innertube.visitorData"_s), FixtureVisitor);
+    }
+
+    void renewsVisitorDataOnlyOnce()
+    {
+        FakeYouTube fake;
+        fake.acceptedVisitor.clear();
+        RedirectingNetwork network(&fake);
+        MemoryStore store;
+        store.values.insert(u"innertube.visitorData"_s, u"STALE"_s);
+        InnerTubeStreamResolver resolver(&network, profiles(fake), &store);
+
+        const auto result = resolve(resolver);
+        QVERIFY(!result);
+        QCOMPARE(fake.playerRequests, 4);
+        QCOMPARE(fake.visitorFetches, 1);
+    }
+
+    void probesStreamOfUnknownLength()
+    {
+        FakeYouTube fake;
+        fake.sendLength = false; // and shorter than the 1 MiB probed
+        RedirectingNetwork network(&fake);
+        MemoryStore store;
+        store.values.insert(u"innertube.visitorData"_s, FixtureVisitor);
+        InnerTubeStreamResolver resolver(&network, profiles(fake), &store);
+
+        const auto result = resolve(resolver);
+        QVERIFY2(result, result ? "" : qPrintable(result.error().message));
+    }
+
     void bundledProfilesLoad()
     {
         const auto profiles = loadClientProfiles();
@@ -55,7 +304,7 @@ private Q_SLOTS:
     {
         const auto r = parsePlayerResponse(fixture("player_login_required.json"), u"x"_s);
         QVERIFY(!r);
-        QCOMPARE(r.error().kind, Error::Kind::Unplayable);
+        QCOMPARE(r.error().kind, Error::Kind::LoginRequired);
         QCOMPARE(r.error().message, u"LOGIN_REQUIRED: Sign in"_s);
     }
 
@@ -104,6 +353,136 @@ private Q_SLOTS:
         QCOMPARE(coverUrl(u"https://yt3.googleusercontent.com/abc=w360-h360-l90-rj"_s, 720),
                  QUrl(u"https://yt3.googleusercontent.com/abc=w720-h720-l90-rj"_s));
         QCOMPARE(coverUrl(u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_s), QUrl(u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_s));
+    }
+
+    void albumSearch()
+    {
+        const QByteArray json = fixture("search_albums.json");
+        const auto albums = parseCatalogSearch(json, CatalogItem::Kind::Album);
+        QVERIFY2(albums, albums ? "" : qPrintable(albums.error().message));
+        QCOMPARE(albums->size(), 3);
+        const CatalogItem &first = albums->first();
+        QCOMPARE(first.kind, CatalogItem::Kind::Album);
+        QCOMPARE(first.id, u"MPREb_K8qWMWVqXGi"_s);
+        QCOMPARE(first.title, u"Random Access Memories"_s);
+        QCOMPARE(first.subtitle, u"Album · Daft Punk · 2013"_s);
+        QVERIFY(first.thumbnail.toString().contains(u"=w360-h360"_s));
+        // Asked for the other kind: nothing.
+        QVERIFY(parseCatalogSearch(json, CatalogItem::Kind::Artist)->isEmpty());
+    }
+
+    void artistSearch()
+    {
+        const auto artists = parseCatalogSearch(fixture("search_artists.json"), CatalogItem::Kind::Artist);
+        QVERIFY(artists);
+        QCOMPARE(artists->size(), 3);
+        QCOMPARE(artists->first().id, u"UCRr1xG_2WIDs18a6cIiCxeA"_s);
+        QCOMPARE(artists->first().title, u"Daft Punk"_s);
+        // "Artist • 75.8M monthly audience": the kind goes without saying.
+        QVERIFY(artists->first().subtitle.endsWith(u"monthly audience"_s));
+        QVERIFY(!artists->first().subtitle.startsWith(u"Artist"_s));
+    }
+
+    void albumPage()
+    {
+        const auto album = parseAlbum(fixture("browse_album.json"), u"MPREb_7ltM34kr0mH"_s);
+        QVERIFY2(album, album ? "" : qPrintable(album.error().message));
+        QCOMPARE(album->id, u"MPREb_7ltM34kr0mH"_s);
+        QCOMPARE(album->title, u"Discovery"_s);
+        QCOMPARE(album->type, u"Album"_s);
+        QCOMPARE(album->year, u"2001"_s);
+        QCOMPARE(album->artists, QStringList{u"Daft Punk"_s});
+        QCOMPARE(album->artistId, u"UCRr1xG_2WIDs18a6cIiCxeA"_s);
+        QCOMPARE(album->tracks.size(), 3);
+        // The rows come bare: album, artist and cover are filled in.
+        const Track &first = album->tracks.first();
+        QCOMPARE(first.videoId, u"FGBhQbmPwH8"_s);
+        QCOMPARE(first.title, u"One More Time"_s);
+        QCOMPARE(first.durationSeconds, 321);
+        QCOMPARE(first.artists, QStringList{u"Daft Punk"_s});
+        QCOMPARE(first.album, u"Discovery"_s);
+        QCOMPARE(first.thumbnail, album->thumbnail);
+        // Links back to the album and its artist, for "go to".
+        QCOMPARE(first.albumId, u"MPREb_7ltM34kr0mH"_s);
+        QCOMPARE(first.artistIds, QStringList{u"UCRr1xG_2WIDs18a6cIiCxeA"_s});
+        QVERIFY(!parseAlbum("{}", u"x"_s));
+    }
+
+    void artistPage()
+    {
+        const auto artist = parseArtist(fixture("browse_artist.json"), u"UCRr1xG_2WIDs18a6cIiCxeA"_s);
+        QVERIFY2(artist, artist ? "" : qPrintable(artist.error().message));
+        QCOMPARE(artist->name, u"Daft Punk"_s);
+        QVERIFY(artist->description.startsWith(u"Daft Punk were"_s));
+        QVERIFY(artist->thumbnail.toString().contains(u"=w360-h360"_s));
+
+        QCOMPARE(artist->topSongs.size(), 3);
+        const Track &top = artist->topSongs.first();
+        QVERIFY(!top.videoId.isEmpty());
+        QVERIFY(top.artists.contains(u"Daft Punk"_s));
+        QVERIFY(!top.album.isEmpty()); // from a later column, past the play count
+        QVERIFY(!top.artists.join(u' ').contains(u"plays"_s));
+        QCOMPARE(top.artistIds.size(), top.artists.size());
+        QCOMPARE(top.artistIds.first(), u"UCRr1xG_2WIDs18a6cIiCxeA"_s);
+        QVERIFY(top.albumId.startsWith(u"MPRE"_s));
+        QVERIFY(artist->songsId.startsWith(u"VL"_s));
+
+        // Videos, live performances and playlists are left out.
+        QStringList titles;
+        for (const Shelf &shelf : artist->shelves) {
+            titles.append(shelf.title);
+        }
+        QCOMPARE(titles, (QStringList{u"Albums"_s, u"Singles & EPs"_s, u"Fans might also like"_s}));
+        QCOMPARE(artist->shelves.first().items.first().kind, CatalogItem::Kind::Album);
+        QVERIFY(artist->shelves.first().items.first().id.startsWith(u"MPRE"_s));
+        QCOMPARE(artist->shelves.last().items.first().kind, CatalogItem::Kind::Artist);
+        QVERIFY(!parseArtist("{}", u"x"_s));
+    }
+
+    void playlistFollowsContinuations()
+    {
+        FakeYouTube fake;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.playlistTracks(u"VLx"_s);
+        QTRY_VERIFY(future.isFinished());
+        const auto tracks = future.result();
+        QVERIFY2(tracks, tracks ? "" : qPrintable(tracks.error().message));
+        QCOMPARE(fake.browseRequests, 2);
+        QCOMPARE(tracks->size(), 5); // 3 on the first page, 2 on the last
+    }
+
+    void playlistFailsOnABrokenPage()
+    {
+        FakeYouTube fake;
+        fake.failContinuation = true;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.playlistTracks(u"VLx"_s);
+        QTRY_VERIFY(future.isFinished());
+        // Not the first page alone: it would pass for the whole list.
+        QVERIFY(!future.result());
+    }
+
+    void playlistPages()
+    {
+        const auto first = parsePlaylistPage(fixture("browse_playlist.json"));
+        QVERIFY2(first, first ? "" : qPrintable(first.error().message));
+        QCOMPARE(first->tracks.size(), 3);
+        QVERIFY(!first->continuation.isEmpty());
+        const Track &crush = first->tracks.first();
+        QCOMPARE(crush.title, u"Instant Crush (feat. Julian Casablancas)"_s);
+        QCOMPARE(crush.artists, (QStringList{u"Daft Punk"_s, u"Julian Casablancas"_s}));
+        QCOMPARE(crush.artistIds, (QStringList{u"UCRr1xG_2WIDs18a6cIiCxeA"_s, u"UCWhpbdGLnR8XtXLr0yl2nYA"_s}));
+        QCOMPARE(crush.album, u"Random Access Memories"_s);
+        QCOMPARE(crush.albumId, u"MPREb_K8qWMWVqXGi"_s);
+        QVERIFY(crush.durationSeconds > 0);
+
+        const auto last = parsePlaylistPage(fixture("browse_playlist_continuation.json"));
+        QVERIFY(last);
+        QCOMPARE(last->tracks.size(), 2);
+        QCOMPARE(last->tracks.first().title, u"Digital Love (Boris Dlugosch Remix)"_s);
+        QVERIFY(last->continuation.isEmpty()); // the last page
     }
 
     void songSearch()

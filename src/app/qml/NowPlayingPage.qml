@@ -168,6 +168,35 @@ Kirigami.Page {
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
+            // The album and artists of the track, when the service links them.
+            Controls.ToolButton {
+                id: linksButton
+                icon.name: "overflow-menu"
+                text: i18n("Go to album or artist")
+                display: Controls.AbstractButton.IconOnly
+                visible: App.currentTrackLinks.length > 0
+                onClicked: linksMenu.popup(linksButton, 0, linksButton.height)
+                Controls.ToolTip.text: text
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+
+                Controls.Menu {
+                    id: linksMenu
+
+                    Instantiator {
+                        model: App.currentTrackLinks
+                        delegate: Controls.MenuItem {
+                            required property var modelData
+                            text: modelData.kind === "album" ? i18n("Go to album: %1", modelData.title)
+                                                             : i18n("Go to artist: %1", modelData.title)
+                            icon.name: modelData.kind === "album" ? "view-media-album-cover" : "view-media-artist"
+                            onTriggered: App.catalogRequested(modelData.kind, modelData.itemId, modelData.title)
+                        }
+                        onObjectAdded: (index, object) => linksMenu.insertItem(index, object)
+                        onObjectRemoved: (index, object) => linksMenu.removeItem(object)
+                    }
+                }
+            }
         }
 
         ColumnLayout {

@@ -168,6 +168,38 @@ private Q_SLOTS:
         QVERIFY(!again.accepts(u"d"_s));
     }
 
+    // Skipped tracks never finish downloading; their marks must not pile up.
+    void forgetsOldPlayedWhileDownloading()
+    {
+        QTemporaryDir dir;
+        AudioCache cache(dir.path(), 2);
+        touch(cache.path(u"kept"_s));
+        cache.noteAdded(u"kept"_s);
+        cache.notePlayed(u"kept"_s);
+        QTest::qSleep(5);
+
+        cache.notePlayed(u"old"_s);
+        for (int i = 0; i < 100; ++i) {
+            cache.notePlayed(u"skipped%1"_s.arg(i));
+        }
+        // Its mark is gone: it counts as only preloaded.
+        touch(cache.path(u"old"_s));
+        cache.noteAdded(u"old"_s);
+        touch(cache.path(u"new"_s));
+        cache.noteAdded(u"new"_s);
+        cache.notePlayed(u"new"_s);
+        QVERIFY(cache.find(u"kept"_s));
+        QVERIFY(!cache.find(u"old"_s));
+
+        // A recent mark still counts.
+        cache.notePlayed(u"recent"_s);
+        QTest::qSleep(5);
+        touch(cache.path(u"recent"_s));
+        cache.noteAdded(u"recent"_s);
+        QVERIFY(cache.find(u"recent"_s));
+        QVERIFY(!cache.find(u"kept"_s));
+    }
+
     void cleansUpAndChecksIds()
     {
         QTemporaryDir dir;

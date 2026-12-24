@@ -1,10 +1,12 @@
 #include "AppContext.h"
 
 #include <QQmlEngine>
+#include <QVariantMap>
 
 #include <utility>
 
 using namespace DarkMusic;
+using namespace Qt::StringLiterals;
 
 static AppContext *s_instance = nullptr;
 
@@ -14,6 +16,8 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     , m_library(library)
     , m_player(player)
     , m_search(new SearchModel(provider, library, this))
+    , m_albumSearch(new CatalogSearchModel(provider, CatalogItem::Kind::Album, this))
+    , m_artistSearch(new CatalogSearchModel(provider, CatalogItem::Kind::Artist, this))
     , m_favorites(new TrackListModel(library, this))
     , m_history(new TrackListModel(library, this))
     , m_mostPlayed(new TrackListModel(library, this))
@@ -34,6 +38,7 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     connect(m_library, &Library::favoritesChanged, this, &AppContext::currentIsFavoriteChanged);
     connect(m_library, &Library::historyChanged, this, refreshHistory);
     connect(m_player, &Player::trackChanged, this, &AppContext::currentIsFavoriteChanged);
+    connect(m_player, &Player::trackChanged, this, &AppContext::currentTrackLinksChanged);
     connect(m_player, &Player::trackStarted, this, [this](const Track &track) {
         // One song on repeat all day would otherwise lead "most played".
         if (!m_repeating) {
@@ -135,6 +140,55 @@ void AppContext::setRepeatTrack(bool repeat)
     if (m_player->isNearEnd()) {
         preloadUpcoming();
     }
+}
+
+AlbumDetails *AppContext::album(const QString &id)
+{
+    auto *details = new AlbumDetails(m_provider, m_library, id);
+    QQmlEngine::setObjectOwnership(details, QQmlEngine::JavaScriptOwnership);
+    return details;
+}
+
+ArtistDetails *AppContext::artist(const QString &id)
+{
+    auto *details = new ArtistDetails(m_provider, m_library, id);
+    QQmlEngine::setObjectOwnership(details, QQmlEngine::JavaScriptOwnership);
+    return details;
+}
+
+SongListDetails *AppContext::songs(const QString &id)
+{
+    auto *details = new SongListDetails(m_provider, m_library, id);
+    QQmlEngine::setObjectOwnership(details, QQmlEngine::JavaScriptOwnership);
+    return details;
+}
+
+namespace
+{
+QVariantList linksOf(const Track &track)
+{
+    QVariantList links;
+    if (!track.albumId.isEmpty()) {
+        links.append(QVariantMap{{u"kind"_s, u"album"_s}, {u"itemId"_s, track.albumId}, {u"title"_s, track.album}});
+    }
+    for (qsizetype i = 0; i < track.artists.size() && i < track.artistIds.size(); ++i) {
+        if (!track.artistIds.at(i).isEmpty()) {
+            links.append(QVariantMap{{u"kind"_s, u"artist"_s}, {u"itemId"_s, track.artistIds.at(i)}, {u"title"_s, track.artists.at(i)}});
+        }
+    }
+    return links;
+}
+}
+
+QVariantList AppContext::trackLinks(TrackListModel *model, int row) const
+{
+    const Track *track = model ? model->trackAt(row) : nullptr;
+    return track ? linksOf(*track) : QVariantList();
+}
+
+QVariantList AppContext::currentTrackLinks() const
+{
+    return linksOf(m_player->currentTrack());
 }
 
 QUrl AppContext::coverAtSize(const QUrl &cover, int size) const

@@ -11,7 +11,8 @@ struct Error {
     enum class Kind {
         Network, //!< transport failure (DNS, TLS, timeout, HTTP error)
         Parse, //!< the response did not have the expected shape
-        Unplayable, //!< the service refused (age gate, region, login required...)
+        Unplayable, //!< the service refused (age gate, region...)
+        LoginRequired, //!< the service wants a signed-in user, or suspects a bot
         NoStreams, //!< the service answered but gave nothing we can play
         Config, //!< bad local configuration (client profiles, ...)
     };

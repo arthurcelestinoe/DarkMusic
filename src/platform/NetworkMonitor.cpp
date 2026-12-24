@@ -1,0 +1,47 @@
+#include "NetworkMonitor.h"
+
+#include <QLoggingCategory>
+
+Q_LOGGING_CATEGORY(lcNetwork, "darkmusic.network")
+
+namespace DarkMusic::Platform
+{
+
+using Reachability = QNetworkInformation::Reachability;
+
+static constexpr int SettleMs = 500;
+
+NetworkMonitor::NetworkMonitor(QObject *parent)
+    : QObject(parent)
+{
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(SettleMs);
+    connect(&m_settle, &QTimer::timeout, this, &NetworkMonitor::changed);
+
+    // On Android, Online means that the system has validated the network: until
+    // then, DNS and connections fail now and then even though it is connected.
+    if (!QNetworkInformation::loadBackendByFeatures(QNetworkInformation::Feature::Reachability)) {
+        qCInfo(lcNetwork) << "no network information backend; network changes go unnoticed";
+        return;
+    }
+    QNetworkInformation *info = QNetworkInformation::instance();
+    m_reachability = info->reachability();
+    m_medium = info->transportMedium();
+
+    connect(info, &QNetworkInformation::reachabilityChanged, this, [this](Reachability reachability) {
+        const bool cameOnline = reachability == Reachability::Online && m_reachability != Reachability::Online;
+        m_reachability = reachability;
+        if (cameOnline) {
+            m_settle.start();
+        }
+    });
+    connect(info, &QNetworkInformation::transportMediumChanged, this, [this](QNetworkInformation::TransportMedium medium) {
+        const bool switched = medium != m_medium;
+        m_medium = medium;
+        if (switched && m_reachability == Reachability::Online) {
+            m_settle.start();
+        }
+    });
+}
+
+} // namespace DarkMusic::Platform

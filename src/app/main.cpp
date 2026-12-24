@@ -7,6 +7,7 @@
 #include "audiocache/CachedAudioResolver.h"
 #include "core/CachingStreamResolver.h"
 #include "playback/Player.h"
+#include "platform/NetworkMonitor.h"
 #include "platform/SystemTheme.h"
 #include "providers/innertube/InnerTubeStreamResolver.h"
 #include "providers/innertube/YTMusicProvider.h"
@@ -21,11 +22,14 @@
 #include <KLocalizedString>
 
 #include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QQuickStyle>
+
+#include <utility>
 
 #ifdef Q_OS_ANDROID
 #include "platform/AndroidMediaControls.h"
@@ -78,12 +82,14 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     streamCache.prune();
 
     QNetworkAccessManager network;
+    // The stream resolver's own: it is replaced when the network changes.
+    QNetworkAccessManager *streamNetwork = new QNetworkAccessManager(&app);
 
     auto profiles = InnerTube::loadClientProfiles();
     if (!profiles) {
         qFatal("%s", qPrintable(profiles.error().message));
     }
-    InnerTube::InnerTubeStreamResolver innerTube(&network, std::move(*profiles), &settings);
+    InnerTube::InnerTubeStreamResolver innerTube(streamNetwork, std::move(*profiles), &settings);
     CachingStreamResolver urlResolver(&innerTube, &streamCache);
 
     // No UI for this yet, but the setting is already honoured.
@@ -98,6 +104,20 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     Player player(&resolver);
     QObject::connect(&player, &Player::trackStarted, &audioCache, [&audioCache](const Track &track) {
         audioCache.notePlayed(track.videoId);
+    });
+    // Wi-Fi to mobile data and back: connections made on the old network can
+    // hang until they time out (15 s), with the next track waiting for them.
+    // Cancelling the requests is not enough: with HTTP/2, new ones would go
+    // over the same dead connection. So start with a fresh manager.
+    Platform::NetworkMonitor networkMonitor;
+    QObject::connect(&networkMonitor, &Platform::NetworkMonitor::changed, &player, [&app, &streamNetwork, &innerTube, &player] {
+        QNetworkAccessManager *old = std::exchange(streamNetwork, new QNetworkAccessManager(&app));
+        innerTube.setNetwork(streamNetwork);
+        for (QNetworkReply *reply : old->findChildren<QNetworkReply *>()) {
+            reply->abort();
+        }
+        old->deleteLater();
+        player.retryLoading();
     });
     AppContext context(&provider, &library, &player);
     AppContext::setInstance(&context);

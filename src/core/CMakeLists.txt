@@ -4,6 +4,7 @@
 add_library(darkmusic_core STATIC
     Error.h
     Track.h
+    Catalog.h
     StreamManifest.h
     StreamManifest.cpp
     StreamResolver.h

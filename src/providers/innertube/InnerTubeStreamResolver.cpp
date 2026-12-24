@@ -36,45 +36,86 @@ InnerTubeStreamResolver::InnerTubeStreamResolver(QNetworkAccessManager *network,
 {
 }
 
-QFuture<Result<StreamManifest>> InnerTubeStreamResolver::resolve(const QString &videoId)
+void InnerTubeStreamResolver::setNetwork(QNetworkAccessManager *network)
 {
-    auto promise = std::make_shared<Promise>();
-    promise->start();
-    tryProfile(videoId, 0, promise, std::make_shared<QStringList>());
-    return promise->future();
+    m_network = network;
+    m_visitorData->setNetwork(network);
 }
 
-void InnerTubeStreamResolver::tryProfile(const QString &videoId,
-                                         qsizetype index,
-                                         std::shared_ptr<Promise> promise,
-                                         std::shared_ptr<QStringList> errors)
+// One resolve(): every client in turn, all with the same visitorData.
+struct InnerTubeStreamResolver::Attempt {
+    QString videoId;
+    std::shared_ptr<Promise> promise;
+    QString visitorData;
+    QStringList errors;
+    bool loginRequired = false; //!< a client answered with the bot check
+    bool renewed = false; //!< already started over with a new visitorData
+};
+
+QFuture<Result<StreamManifest>> InnerTubeStreamResolver::resolve(const QString &videoId)
+{
+    auto attempt = std::make_shared<Attempt>();
+    attempt->videoId = videoId;
+    attempt->promise = std::make_shared<Promise>();
+    attempt->promise->start();
+    start(attempt);
+    return attempt->promise->future();
+}
+
+void InnerTubeStreamResolver::start(std::shared_ptr<Attempt> attempt)
+{
+    m_visitorData->get().then(this, [this, attempt](const QString &visitorData) {
+        attempt->visitorData = visitorData;
+        tryProfile(attempt, 0);
+    });
+}
+
+void InnerTubeStreamResolver::tryProfile(std::shared_ptr<Attempt> attempt, qsizetype index)
 {
     while (index < m_profiles.size() && !m_profiles[index].enabled) {
         ++index;
     }
     if (index >= m_profiles.size()) {
-        finish<Result<StreamManifest>>(promise, fail(Error::Kind::NoStreams, u"all clients failed: "_s + errors->join(u"; "_s)));
+        // The visitorData is kept for 30 days, and YouTube may stop accepting
+        // it before then. Try once with a new one. (Age-restricted videos
+        // also answer LOGIN_REQUIRED and cost one needless renewal.)
+        if (attempt->loginRequired && !attempt->renewed && !attempt->visitorData.isEmpty()) {
+            attempt->renewed = true;
+            attempt->loginRequired = false;
+            attempt->errors.append(u"renewing visitorData"_s);
+            m_visitorData->invalidate(attempt->visitorData);
+            start(attempt);
+            return;
+        }
+        finish<Result<StreamManifest>>(attempt->promise, fail(Error::Kind::NoStreams, u"all clients failed: "_s + attempt->errors.join(u"; "_s)));
         return;
     }
 
     const ClientProfile &profile = m_profiles[index];
-    resolveWith(videoId, profile).then(this, [this, videoId, index, promise, errors, id = profile.id](Result<StreamManifest> result) {
-        if (result) {
-            finish(promise, std::move(result));
-        } else {
-            errors->append(id + u": "_s + result.error().message);
-            tryProfile(videoId, index + 1, promise, errors);
-        }
-    });
+    request(attempt->videoId, profile, attempt->visitorData)
+        .then(this, [this, attempt, index, id = profile.id](Result<StreamManifest> result) {
+            if (result) {
+                finish(attempt->promise, std::move(result));
+                return;
+            }
+            attempt->loginRequired = attempt->loginRequired || result.error().kind == Error::Kind::LoginRequired;
+            attempt->errors.append(id + u": "_s + result.error().message);
+            tryProfile(attempt, index + 1);
+        });
 }
 
 QFuture<Result<StreamManifest>> InnerTubeStreamResolver::resolveWith(const QString &videoId, const ClientProfile &profile)
 {
+    return m_visitorData->get().then(this, [this, videoId, profile](const QString &visitorData) {
+        return request(videoId, profile, visitorData);
+    }).unwrap();
+}
+
+QFuture<Result<StreamManifest>> InnerTubeStreamResolver::request(const QString &videoId, const ClientProfile &profile, const QString &visitorData)
+{
     auto promise = std::make_shared<Promise>();
     promise->start();
-    m_visitorData->get().then(this, [this, videoId, profile, promise](const QString &visitorData) {
-        requestPlayer(videoId, profile, visitorData, promise);
-    });
+    requestPlayer(videoId, profile, visitorData, promise);
     return promise->future();
 }
 
@@ -132,15 +173,19 @@ void InnerTubeStreamResolver::requestPlayer(const QString &videoId,
 void InnerTubeStreamResolver::probe(StreamManifest manifest, const ClientProfile &profile, std::shared_ptr<Promise> promise)
 {
     const AudioStream stream = manifest.pick(StreamManifest::Quality::High).value_or(manifest.audio.last());
-    const qint64 end = stream.contentLength > 2 ? stream.contentLength - 1 : (1 << 20) + 1;
+    // Length unknown: look past the first MiB instead.
+    const bool knownLength = stream.contentLength > 2;
+    const qint64 end = knownLength ? stream.contentLength - 1 : (1 << 20) + 1;
 
     QNetworkRequest request(stream.url);
     request.setTransferTimeout(TimeoutMs);
     request.setHeader(QNetworkRequest::UserAgentHeader, profile.userAgent);
     request.setRawHeader("Range", "bytes=" + QByteArray::number(end - 1) + '-' + QByteArray::number(end));
 
-    collect(m_network->get(request)).then(this, [promise, manifest = std::move(manifest)](const HttpResponse &response) mutable {
-        if (response.ok()) {
+    collect(m_network->get(request)).then(this, [promise, knownLength, manifest = std::move(manifest)](const HttpResponse &response) mutable {
+        // 416 there only means the stream is shorter than that; a refused URL
+        // answers 403.
+        if (response.ok() || (!knownLength && response.status == 416)) {
             finish<Result<StreamManifest>>(promise, std::move(manifest));
         } else {
             finish<Result<StreamManifest>>(promise, fail(Error::Kind::NoStreams, u"stream probe HTTP %1"_s.arg(response.status)));

@@ -1,10 +1,12 @@
 # Platform integration that QML/Kirigami cannot do on its own.
-find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui)
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui Network)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS ColorScheme Config)
 
 add_library(darkmusic_platform STATIC
     ColorSchemeWriter.h
     ColorSchemeWriter.cpp
+    NetworkMonitor.h
+    NetworkMonitor.cpp
     SystemTheme.h
     SystemTheme.cpp
 )
@@ -16,4 +18,4 @@ else()
     target_link_libraries(darkmusic_platform PRIVATE Qt6::DBus)
 endif()
 target_include_directories(darkmusic_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(darkmusic_platform PUBLIC darkmusic_core Qt6::Gui PRIVATE KF6::ColorScheme KF6::ConfigCore)
+target_link_libraries(darkmusic_platform PUBLIC darkmusic_core Qt6::Gui Qt6::Network PRIVATE KF6::ColorScheme KF6::ConfigCore)

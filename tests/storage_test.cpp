@@ -103,7 +103,7 @@ private Q_SLOTS:
 
     void migrationsApplied()
     {
-        QCOMPARE(m_db->schemaVersion(), 2);
+        QCOMPARE(m_db->schemaVersion(), 3);
     }
 
     void fileDatabasePersists()
@@ -113,12 +113,12 @@ private Q_SLOTS:
         {
             auto db = Database::open(path);
             QVERIFY(db.has_value());
-            QCOMPARE((*db)->schemaVersion(), 2);
+            QCOMPARE((*db)->schemaVersion(), 3);
             SqliteKeyValueStore(db->get()).setValue(u"k"_s, u"v"_s);
         }
         auto db = Database::open(path);
         QVERIFY(db.has_value());
-        QCOMPARE((*db)->schemaVersion(), 2);
+        QCOMPARE((*db)->schemaVersion(), 3);
         QCOMPARE(SqliteKeyValueStore(db->get()).value(u"k"_s), u"v"_s);
     }
 
@@ -235,10 +235,40 @@ private Q_SLOTS:
 
         auto db = Database::open(path);
         QVERIFY2(db.has_value(), db ? "" : qPrintable(db.error().message));
-        QCOMPARE((*db)->schemaVersion(), 2);
+        QCOMPARE((*db)->schemaVersion(), 3);
         SqliteLibrary library(db->get());
         QCOMPARE(library.favorites().size(), 1);
         QVERIFY(library.createPlaylist(u"New"_s));
+        // v3: tracks from before know no album or artists to link to.
+        const Track old = library.favorites().first();
+        QVERIFY(old.albumId.isEmpty());
+        QCOMPARE(old.artistIds, QStringList{QString()});
+    }
+
+    void tracksKeepTheirLinks()
+    {
+        SqliteLibrary library(m_db.get());
+        Track linked = track(u"a"_s);
+        linked.albumId = u"MPREb_1"_s;
+        linked.artistIds = {u"UC1"_s, QString()};
+        library.setFavorite(linked, true);
+        QCOMPARE(library.favorites().first().albumId, u"MPREb_1"_s);
+        QCOMPARE(library.favorites().first().artistIds, (QStringList{u"UC1"_s, QString()}));
+
+        // Seen again without links (e.g. from a source that has none): keep them.
+        library.setFavorite(track(u"a"_s), false);
+        library.setFavorite(track(u"a"_s), true);
+        QCOMPARE(library.favorites().first().albumId, u"MPREb_1"_s);
+        QCOMPARE(library.favorites().first().artistIds, (QStringList{u"UC1"_s, QString()}));
+
+        // Another album or other artists: the old ids would point elsewhere.
+        Track moved = track(u"a"_s);
+        moved.album = u"Best of"_s;
+        moved.artists = {u"Artist A"_s};
+        library.setFavorite(moved, false);
+        library.setFavorite(moved, true);
+        QVERIFY(library.favorites().first().albumId.isEmpty());
+        QCOMPARE(library.favorites().first().artistIds, QStringList{QString()});
     }
 
     void favoriteUndoKeepsPosition()

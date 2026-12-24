@@ -14,6 +14,12 @@ add_executable(darkmusic
     main.cpp
     AppContext.h
     AppContext.cpp
+    CatalogDetails.h
+    CatalogDetails.cpp
+    CatalogListModel.h
+    CatalogListModel.cpp
+    CatalogSearchModel.h
+    CatalogSearchModel.cpp
     MediaControlsBridge.h
     MediaControlsBridge.cpp
     PlaylistListModel.h
@@ -31,6 +37,10 @@ qt_add_qml_module(darkmusic
     VERSION 1.0
     QML_FILES
         qml/AddToPlaylistDialog.qml
+        qml/AlbumPage.qml
+        qml/ArtistPage.qml
+        qml/CatalogDelegate.qml
+        qml/CatalogShelf.qml
         qml/CollectionPage.qml
         qml/LibraryPage.qml
         qml/LibraryShelf.qml
@@ -99,6 +109,7 @@ if(ANDROID)
         open-menu-symbolic
         sidebar-collapse
         sidebar-expand
+        view-refresh
     )
     # The manifest carries the app id and version: generate it, then hand the
     # generated directory (manifest + resources) to androiddeployqt.

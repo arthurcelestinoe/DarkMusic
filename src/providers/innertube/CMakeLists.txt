@@ -1,6 +1,8 @@
 # YouTube / YouTube Music backend over the InnerTube API.
 # Implements the core interfaces; nothing outside this folder knows about YouTube.
 add_library(darkmusic_innertube STATIC
+    CatalogParser.h
+    CatalogParser.cpp
     ClientProfile.h
     ClientProfile.cpp
     Http.h
