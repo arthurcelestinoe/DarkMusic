@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma once
 
 #include "PlaylistListModel.h"
 #include "TrackListModel.h"
 #include "core/Library.h"
+#include "core/OfflineTracks.h"
 
 #include <QObject>
 #include <QtQmlIntegration>
@@ -19,13 +23,25 @@ class PlaylistManager : public QObject
     Q_PROPERTY(PlaylistListModel *list READ list CONSTANT)
     Q_PROPERTY(TrackListModel *openTracks READ openTracks CONSTANT)
     Q_PROPERTY(QString openName READ openName NOTIFY openNameChanged)
+    //! The open playlist's audio is kept on the device.
+    Q_PROPERTY(bool openOffline READ openOffline WRITE setOpenOffline NOTIFY openOfflineChanged)
+    //! How many of its tracks are on the device already.
+    Q_PROPERTY(int openDownloaded READ openDownloaded NOTIFY openDownloadedChanged)
+    //! Playlists can be kept offline at all.
+    Q_PROPERTY(bool offlineSupported READ offlineSupported CONSTANT)
 
 public:
-    explicit PlaylistManager(DarkMusic::Library *library, QObject *parent = nullptr);
+    //! `offline` (optional) keeps the audio of offline playlists: what they
+    //! hold is handed to it whenever they change.
+    explicit PlaylistManager(DarkMusic::Library *library, DarkMusic::OfflineTracks *offline = nullptr, QObject *parent = nullptr);
 
     PlaylistListModel *list() const { return m_list; }
     TrackListModel *openTracks() const { return m_openTracks; }
     QString openName() const { return m_openName; }
+    bool openOffline() const { return m_openOffline; }
+    void setOpenOffline(bool offline);
+    int openDownloaded() const { return m_openDownloaded; }
+    bool offlineSupported() const { return m_offline; }
 
     Q_INVOKABLE void open(qint64 id);
     Q_INVOKABLE bool create(const QString &name);
@@ -56,6 +72,8 @@ public:
 
 Q_SIGNALS:
     void openNameChanged();
+    void openOfflineChanged();
+    void openDownloadedChanged();
     void choiceRequested();
     void trackAdded(const QString &title, const QString &playlist);
     void trackAlreadyThere(const QString &title, const QString &playlist);
@@ -66,8 +84,13 @@ Q_SIGNALS:
 
 private:
     void refreshOpen();
+    void updateOffline();
+    void countDownloaded();
 
     DarkMusic::Library *m_library;
+    DarkMusic::OfflineTracks *m_offline;
+    bool m_openOffline = false;
+    int m_openDownloaded = 0;
     PlaylistListModel *m_list;
     TrackListModel *m_openTracks;
     qint64 m_openId = 0;

@@ -1,0 +1,20 @@
+version = 1
+
+# Files that cannot carry an SPDX header of their own. Everything else has one.
+
+[[annotations]]
+path = ["**.md", "src/providers/innertube/clients.json", "data/darkmusic.svg"]
+SPDX-FileCopyrightText = "2026 Arthur Celestino"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Trimmed copies of the services' answers, for the parser tests.
+[[annotations]]
+path = ["tests/data/**"]
+SPDX-FileCopyrightText = "2026 Arthur Celestino"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Store listing: metadata, like the AppStream file.
+[[annotations]]
+path = ["fastlane/**"]
+SPDX-FileCopyrightText = "2026 Arthur Celestino"
+SPDX-License-Identifier = "CC0-1.0"

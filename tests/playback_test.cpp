@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The player on short local sound files: no network, no YouTube.
 
 #include "FakeAudio.h"

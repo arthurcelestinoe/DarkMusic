@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Craft blueprint for DarkMusic. Used by packaging/android/*.sh with
 # `--options darkmusic.srcDir=<checkout>`, so it always builds the local tree.
 

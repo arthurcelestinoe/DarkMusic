@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Offline tests: parsers and selection logic, and the resolver against a local
 // server standing in for YouTube.
 

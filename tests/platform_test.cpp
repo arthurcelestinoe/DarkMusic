@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The generated color scheme must read back, through KColorScheme, as the
 // palette it came from: that is what Kirigami will see.
 

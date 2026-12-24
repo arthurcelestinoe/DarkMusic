@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "Database.h"
 
 #include <QDir>
@@ -47,6 +50,10 @@ const QList<QStringList> Migrations = {
         u"ALTER TABLE tracks ADD COLUMN album_id TEXT NOT NULL DEFAULT ''"_s,
         // JSON array, one id per entry of `artists`, '' where none is linked.
         u"ALTER TABLE tracks ADD COLUMN artist_ids TEXT NOT NULL DEFAULT '[]'"_s,
+    },
+    // 4: playlists whose audio is kept on the device
+    {
+        u"ALTER TABLE playlists ADD COLUMN offline INTEGER NOT NULL DEFAULT 0"_s,
     },
 };
 }

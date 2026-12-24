@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // org.freedesktop.portal.Settings: the desktop's appearance preferences.
 
 #include "SystemTheme.h"

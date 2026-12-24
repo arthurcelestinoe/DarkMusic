@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "AppContext.h"
 
 #include <QQmlEngine>
@@ -11,7 +14,7 @@ using namespace Qt::StringLiterals;
 
 static AppContext *s_instance = nullptr;
 
-AppContext::AppContext(MusicProvider *provider, Library *library, Player *player, LyricsProvider *lyrics, QObject *parent)
+AppContext::AppContext(MusicProvider *provider, Library *library, Player *player, LyricsProvider *lyrics, OfflineTracks *offline, QObject *parent)
     : QObject(parent)
     , m_provider(provider)
     , m_library(library)
@@ -23,7 +26,7 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     , m_favorites(new TrackListModel(library, this))
     , m_history(new TrackListModel(library, this))
     , m_mostPlayed(new TrackListModel(library, this))
-    , m_playlists(new PlaylistManager(library, this))
+    , m_playlists(new PlaylistManager(library, offline, this))
     , m_lyrics(new LyricsModel(lyrics, player, this))
     , m_queueModel(new TrackListModel(library, this))
 {

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # One-time setup of the Android toolchain, run inside KDE's android CI image
 # by `./dev.sh android-setup`. Everything lands in the darkmusic-craft volume.
 set -euo pipefail

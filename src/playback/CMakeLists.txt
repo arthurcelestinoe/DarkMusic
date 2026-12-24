@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Playback: queue + QMediaPlayer (FFmpeg backend on Linux and Android).
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Multimedia)
 

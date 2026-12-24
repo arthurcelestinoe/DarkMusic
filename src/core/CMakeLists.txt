@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Domain layer: plain data types, the interfaces the rest of the app depends
 # on, and backend-independent logic. Qt Core only: no network, SQL, GUI or
 # platform code.
@@ -17,6 +20,7 @@ add_library(darkmusic_core STATIC
     Library.h
     Lyrics.h
     Lyrics.cpp
+    OfflineTracks.h
     Playlist.h
     PlayQueue.h
     PlayQueue.cpp

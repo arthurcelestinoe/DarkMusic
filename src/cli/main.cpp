@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // darkmusic-cli: exercises the backends without the GUI.
 //
 //   darkmusic-cli search "daft punk"

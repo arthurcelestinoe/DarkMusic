@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Local persistence in SQLite. Implements the core storage interfaces.
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Sql)
 

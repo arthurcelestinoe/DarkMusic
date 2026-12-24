@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma once
 
 #include "Database.h"
@@ -32,6 +35,8 @@ public:
     bool setPlaylistOrder(qint64 id, const QList<qint64> &entries) override;
     std::optional<qint64> importPlaylist(const QString &remoteId, const QString &name, const QString &description, const TrackList &tracks) override;
     std::optional<qint64> playlistIdForRemote(const QString &remoteId) const override;
+    bool setPlaylistOffline(qint64 id, bool offline) override;
+    QStringList offlineTracks() const override;
 
     void recordPlay(const Track &track) override;
     TrackList recentlyPlayed(int limit = 100) const override;

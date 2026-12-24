@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma once
 
 #include "CatalogDetails.h"
@@ -61,6 +64,7 @@ public:
                DarkMusic::Library *library,
                DarkMusic::Player *player,
                DarkMusic::LyricsProvider *lyrics = nullptr,
+               DarkMusic::OfflineTracks *offline = nullptr,
                QObject *parent = nullptr);
 
     static void setInstance(AppContext *instance);

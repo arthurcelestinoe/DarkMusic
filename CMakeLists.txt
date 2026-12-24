@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 cmake_minimum_required(VERSION 3.22)
 
 project(DarkMusic VERSION 0.1.0 LANGUAGES CXX)

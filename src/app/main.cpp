@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Composition root: builds the services, wires them together, loads QML.
 // This is the only place that knows which backend implementations are used.
 
@@ -5,6 +8,7 @@
 #include "MediaControlsBridge.h"
 #include "SearchModel.h"
 #include "audiocache/CachedAudioResolver.h"
+#include "audiocache/OfflineAudio.h"
 #include "core/CachingStreamResolver.h"
 #include "playback/Player.h"
 #include "platform/NetworkMonitor.h"
@@ -99,7 +103,10 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     AudioCache audioCache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/audio"_s,
                           limitSet ? cacheLimit : AudioCache::DefaultLimit);
     AudioProxy audioProxy;
-    CachedAudioResolver resolver(&urlResolver, &audioCache, &audioProxy);
+    // Not in the cache directory: the system may clear that, and these are the
+    // user's to keep.
+    OfflineAudio offlineAudio(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/offline"_s, &urlResolver, &audioCache);
+    CachedAudioResolver resolver(&urlResolver, &audioCache, &audioProxy, &offlineAudio);
     InnerTube::YTMusicProvider provider(&network);
 
     Player player(&resolver);
@@ -111,7 +118,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     // Cancelling the requests is not enough: with HTTP/2, new ones would go
     // over the same dead connection. So start with a fresh manager.
     Platform::NetworkMonitor networkMonitor;
-    QObject::connect(&networkMonitor, &Platform::NetworkMonitor::changed, &player, [&app, &streamNetwork, &innerTube, &player] {
+    QObject::connect(&networkMonitor, &Platform::NetworkMonitor::changed, &player, [&app, &streamNetwork, &innerTube, &player, &offlineAudio] {
         QNetworkAccessManager *old = std::exchange(streamNetwork, new QNetworkAccessManager(&app));
         innerTube.setNetwork(streamNetwork);
         for (QNetworkReply *reply : old->findChildren<QNetworkReply *>()) {
@@ -119,11 +126,12 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
         }
         old->deleteLater();
         player.retryLoading();
+        offlineAudio.resetNetwork();
     });
     // Synced lyrics from LRCLIB; YouTube Music knows plain ones of more songs.
     LrcLib::LrcLibProvider lrcLib(&network);
     FallbackLyricsProvider lyrics(&lrcLib, &provider);
-    AppContext context(&provider, &library, &player, &lyrics);
+    AppContext context(&provider, &library, &player, &lyrics, &offlineAudio);
     AppContext::setInstance(&context);
 #ifdef Q_OS_ANDROID
     Platform::AndroidMediaControls mediaControls;

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 Arthur Celestino
+    SPDX-License-Identifier: GPL-3.0-or-later
+-->
 <!-- ic_launcher_monochrome without the margin that launcher icons need. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"

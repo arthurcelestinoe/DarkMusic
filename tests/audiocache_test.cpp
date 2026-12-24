@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "FakeAudio.h"
 #include "audiocache/CachedAudioResolver.h"
+#include "audiocache/OfflineAudio.h"
 #include "playback/Player.h"
 
 #include <QNetworkAccessManager>
@@ -363,6 +367,107 @@ private Q_SLOTS:
         cache.setLimit(0);
         const auto direct = resolver.resolve(u"a"_s).result();
         QCOMPARE(direct->audio.first().url, upstream.url());
+    }
+
+    void keepsTracksOffline()
+    {
+        QTemporaryDir dir;
+        Upstream upstream;
+        upstream.content = noise(300'000);
+        FakeResolver resolver;
+        resolver.urls[u"a"_s] = upstream.url();
+        resolver.urls[u"b"_s] = upstream.url();
+        OfflineAudio offline(dir.filePath(u"offline"_s), &resolver);
+        QSignalSpy changed(&offline, &OfflineAudio::changed);
+
+        offline.setWanted({u"a"_s, u"b"_s, u"../x"_s, u"a"_s});
+        QCOMPARE(offline.wanted(), (QStringList{u"a"_s, u"b"_s}));
+        QCOMPARE(offline.pendingCount(), 2);
+        QTRY_VERIFY(offline.find(u"a"_s) && offline.find(u"b"_s));
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(offline.pendingCount(), 0);
+        QVERIFY(contents(*offline.find(u"b"_s)) == upstream.content);
+        // One at a time, in the order wanted.
+        QCOMPARE(resolver.resolved, (QStringList{u"a"_s, u"b"_s}));
+        QVERIFY(QDir(dir.filePath(u"offline"_s)).entryList({u"*.part"_s}, QDir::Files).isEmpty());
+
+        // No longer wanted: deleted. Wanted still: no download again.
+        offline.setWanted({u"b"_s});
+        QVERIFY(!offline.find(u"a"_s));
+        QCOMPARE(changed.count(), 3);
+        QCOMPARE(resolver.resolved.size(), 2);
+
+        // Still there after a restart; a broken file is fetched again.
+        OfflineAudio again(dir.filePath(u"offline"_s), &resolver);
+        QVERIFY(again.find(u"b"_s));
+        again.setWanted({u"b"_s});
+        again.remove(u"b"_s);
+        QTRY_VERIFY(again.find(u"b"_s));
+        QCOMPARE(resolver.resolved.size(), 3);
+    }
+
+    void copiesWhatWasPlayedLately()
+    {
+        QTemporaryDir dir;
+        AudioCache cache(dir.filePath(u"cache"_s));
+        touch(cache.path(u"c"_s), "played");
+        FakeResolver resolver;
+        OfflineAudio offline(dir.filePath(u"offline"_s), &resolver, &cache);
+        offline.setWanted({u"c"_s});
+        QVERIFY(offline.find(u"c"_s));
+        QCOMPARE(contents(*offline.find(u"c"_s)), "played");
+        QVERIFY(resolver.resolved.isEmpty());
+    }
+
+    void triesAgainLater()
+    {
+        QTemporaryDir dir;
+        Upstream upstream;
+        upstream.content = noise(500'000);
+        upstream.cutAfter = 200'000;
+        FakeResolver resolver;
+        resolver.urls[u"a"_s] = upstream.url();
+        resolver.urls[u"b"_s] = upstream.url();
+        resolver.failures[u"a"_s] = 1; // no network, say
+        OfflineAudio offline(dir.filePath(u"offline"_s), &resolver);
+        offline.setRetryDelay(100);
+        offline.setWanted({u"a"_s, u"b"_s});
+        // b meanwhile, carrying on where its download broke off.
+        QTRY_VERIFY(offline.find(u"b"_s));
+        QVERIFY(contents(*offline.find(u"b"_s)) == upstream.content);
+        // (a may have been tried again since: its requests come after.)
+        QCOMPARE(upstream.ranges.first(2), (QList<QByteArray>{"0-", "200000-"}));
+        QCOMPARE(resolver.invalidated, QStringList{u"a"_s});
+        QTRY_VERIFY(offline.find(u"a"_s));
+
+        // A refused URL is resolved afresh next time.
+        upstream.status = 403;
+        offline.setWanted({u"a"_s, u"b"_s, u"d"_s});
+        resolver.urls[u"d"_s] = upstream.url();
+        QTRY_COMPARE(resolver.invalidated.size(), 2);
+        QVERIFY(!offline.find(u"d"_s));
+        upstream.status = 206;
+        QTRY_VERIFY(offline.find(u"d"_s));
+    }
+
+    void playsOfflineTracksFirst()
+    {
+        QTemporaryDir dir;
+        FakeResolver inner;
+        AudioCache cache(dir.filePath(u"cache"_s));
+        AudioProxy proxy;
+        OfflineAudio offline(dir.filePath(u"offline"_s), &inner, &cache);
+        touch(cache.path(u"a"_s));
+        offline.setWanted({u"a"_s});
+        CachedAudioResolver resolver(&inner, &cache, &proxy, &offline);
+        const auto played = resolver.resolve(u"a"_s).result();
+        QCOMPARE(played->source, u"offline"_s);
+        QCOMPARE(played->audio.first().url, QUrl::fromLocalFile(*offline.find(u"a"_s)));
+
+        // Would not play: downloaded again.
+        resolver.invalidate(u"a"_s);
+        cache.remove(u"a"_s);
+        QVERIFY(!offline.find(u"a"_s));
     }
 };
 

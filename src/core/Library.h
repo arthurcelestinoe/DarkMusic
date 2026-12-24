@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma once
 
 #include "Playlist.h"
@@ -57,6 +60,10 @@ public:
     virtual std::optional<qint64> importPlaylist(const QString &remoteId, const QString &name, const QString &description, const TrackList &tracks) = 0;
     //! The library's copy of a playlist of the service, if saved.
     virtual std::optional<qint64> playlistIdForRemote(const QString &remoteId) const = 0;
+    //! Keeps the audio of its tracks on the device, those added later included.
+    virtual bool setPlaylistOffline(qint64 id, bool offline) = 0;
+    //! The tracks of every playlist kept offline, each once.
+    virtual QStringList offlineTracks() const = 0;
 
     // --- History.
     virtual void recordPlay(const Track &track) = 0;

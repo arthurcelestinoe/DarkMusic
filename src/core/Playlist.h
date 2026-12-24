@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma once
 
 #include <QDateTime>
@@ -21,6 +24,8 @@ struct Playlist {
     QDateTime updatedAt;
     //! The service's playlist this one was saved from; empty for the user's own.
     QString remoteId;
+    //! Its tracks' audio is kept on the device.
+    bool offline = false;
 };
 
 using PlaylistList = QList<Playlist>;

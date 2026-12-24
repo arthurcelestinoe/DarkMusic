@@ -1,0 +1,13 @@
+<p>DarkMusic plays music from YouTube Music without an account. Your favorites, playlists and history stay on your device.</p>
+<ul>
+<li>Search songs, albums, artists and playlists</li>
+<li>Playlists you can reorder by hand or sort by title, duration or date added</li>
+<li>Save YouTube Music playlists to your library</li>
+<li>Offline playlists: their audio is kept on the device, including tracks added later</li>
+<li>Synced lyrics: tap the cover while a song plays</li>
+<li>Recently played tracks are cached, so playing them again uses no data</li>
+<li>Background playback and a media notification</li>
+<li>Follows your Material You colors</li>
+</ul>
+<p>DarkMusic has no telemetry. It connects to YouTube Music for search and audio, and to LRCLIB (lrclib.net) for lyrics, which receives the title, artist and length of a song when you open its lyrics.</p>
+<p>DarkMusic is not affiliated with, endorsed by or sponsored by YouTube or Google.</p>

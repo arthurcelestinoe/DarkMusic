@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -11,6 +14,8 @@ Kirigami.ScrollablePage {
 
     required property TrackListModel tracks
     property string emptyText
+    //! Shown after the count and length, e.g. how much is downloaded.
+    property string status
     //! Rows offer to be taken off the list; the page asks with removeRequested().
     property bool removable: false
     //! Rows can be dragged elsewhere: moveRequested() as they go, moveFinished()
@@ -63,9 +68,9 @@ Kirigami.ScrollablePage {
             padding: Kirigami.Units.largeSpacing
             opacity: 0.7
             text: page.tracks.count === 0 ? ""
-                : page.tracks.totalDuration > 0
-                ? i18np("%1 song", "%1 songs", page.tracks.count) + " · " + page.formatTotal(page.tracks.totalDuration)
-                : i18np("%1 song", "%1 songs", page.tracks.count)
+                : [i18np("%1 song", "%1 songs", page.tracks.count),
+                   page.tracks.totalDuration > 0 ? page.formatTotal(page.tracks.totalDuration) : "",
+                   page.status].filter(part => part.length > 0).join(" · ")
         }
 
         // The row inside a slot: dragging lifts the row out of it.

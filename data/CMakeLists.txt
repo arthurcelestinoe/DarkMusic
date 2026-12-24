@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Desktop integration files, named after DARKMUSIC_APP_ID.
 configure_file(app.desktop.in ${DARKMUSIC_APP_ID}.desktop @ONLY)
 configure_file(app.metainfo.xml.in ${DARKMUSIC_APP_ID}.metainfo.xml @ONLY)

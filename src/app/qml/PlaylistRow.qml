@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// One row of a PlaylistListModel: cover, name and number of songs.
+// One row of a PlaylistListModel: cover, name, number of songs, and whether it
+// is kept offline.
 Controls.ItemDelegate {
     id: row
 
@@ -11,6 +15,7 @@ Controls.ItemDelegate {
     required property string name
     required property int trackCount
     required property url thumbnail
+    required property bool offline
 
     width: ListView.view.width
 
@@ -51,6 +56,14 @@ Controls.ItemDelegate {
                 opacity: 0.7
                 Layout.fillWidth: true
             }
+        }
+        Kirigami.Icon {
+            source: "download"
+            visible: row.offline
+            implicitWidth: Kirigami.Units.iconSizes.small
+            implicitHeight: implicitWidth
+            opacity: 0.7
+            Accessible.name: i18n("Kept offline")
         }
     }
 }

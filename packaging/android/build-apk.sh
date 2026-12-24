@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Builds DarkMusic for Android (arm64) from this checkout and copies a
 # debug-signed APK to build-android/. Run through `./dev.sh apk`.
 set -euo pipefail

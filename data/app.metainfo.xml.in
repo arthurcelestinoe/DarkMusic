@@ -1,18 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 Arthur Celestino
+    SPDX-License-Identifier: CC0-1.0
+-->
 <component type="desktop-application">
   <id>@DARKMUSIC_APP_ID@</id>
   <launchable type="desktop-id">@DARKMUSIC_APP_ID@.desktop</launchable>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>DarkMusic</name>
-  <summary>Stream and play music</summary>
+  <summary>Music streaming client for YouTube Music</summary>
   <description>
-    <p>DarkMusic is a music streaming client built with Qt, KDE Frameworks and Kirigami, for Linux and Android.</p>
+    <p>DarkMusic plays music from YouTube Music without an account. Your favorites, playlists and history stay on your device.</p>
     <ul>
-      <li>Search songs</li>
-      <li>Favorites and listening history kept on the device</li>
+      <li>Search songs, albums, artists and playlists</li>
+      <li>Playlists you can reorder by hand or sort, and YouTube Music playlists saved to your library</li>
+      <li>Offline playlists: their audio is kept on the device, including tracks added later</li>
+      <li>Synced lyrics that follow the song</li>
+      <li>Recently played tracks are cached, so playing them again uses no data</li>
+      <li>Background playback and a media notification on Android</li>
     </ul>
+    <p>Lyrics come from LRCLIB (lrclib.net), which receives the title, artist and length of a song when you open its lyrics.</p>
   </description>
+  <url type="homepage">https://github.com/arthurcelestinoe/DarkMusic</url>
+  <url type="bugtracker">https://github.com/arthurcelestinoe/DarkMusic/issues</url>
+  <url type="vcs-browser">https://github.com/arthurcelestinoe/DarkMusic</url>
+  <developer id="io.github.arthurcelestinoe">
+    <name>Arthur Celestino</name>
+  </developer>
   <categories>
     <category>AudioVideo</category>
     <category>Audio</category>

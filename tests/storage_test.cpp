@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Storage and caching tests: in-memory SQLite, fake resolver, no network.
 
 #include "core/CachingStreamResolver.h"
@@ -113,7 +116,7 @@ private Q_SLOTS:
 
     void migrationsApplied()
     {
-        QCOMPARE(m_db->schemaVersion(), 3);
+        QCOMPARE(m_db->schemaVersion(), 4);
     }
 
     void fileDatabasePersists()
@@ -123,12 +126,12 @@ private Q_SLOTS:
         {
             auto db = Database::open(path);
             QVERIFY(db.has_value());
-            QCOMPARE((*db)->schemaVersion(), 3);
+            QCOMPARE((*db)->schemaVersion(), 4);
             SqliteKeyValueStore(db->get()).setValue(u"k"_s, u"v"_s);
         }
         auto db = Database::open(path);
         QVERIFY(db.has_value());
-        QCOMPARE((*db)->schemaVersion(), 3);
+        QCOMPARE((*db)->schemaVersion(), 4);
         QCOMPARE(SqliteKeyValueStore(db->get()).value(u"k"_s), u"v"_s);
     }
 
@@ -245,14 +248,51 @@ private Q_SLOTS:
 
         auto db = Database::open(path);
         QVERIFY2(db.has_value(), db ? "" : qPrintable(db.error().message));
-        QCOMPARE((*db)->schemaVersion(), 3);
+        QCOMPARE((*db)->schemaVersion(), 4);
         SqliteLibrary library(db->get());
         QCOMPARE(library.favorites().size(), 1);
-        QVERIFY(library.createPlaylist(u"New"_s));
+        const auto created = library.createPlaylist(u"New"_s);
+        QVERIFY(created);
+        // v4: playlists are not kept offline unless asked.
+        QVERIFY(!library.playlist(*created)->offline);
+        QVERIFY(library.setPlaylistOffline(*created, true));
+        QVERIFY(library.playlist(*created)->offline);
         // v3: tracks from before know no album or artists to link to.
         const Track old = library.favorites().first();
         QVERIFY(old.albumId.isEmpty());
         QCOMPARE(old.artistIds, QStringList{QString()});
+    }
+
+    void keepsPlaylistsOffline()
+    {
+        SqliteLibrary library(m_db.get());
+        const qint64 kept = *library.createPlaylist(u"Kept"_s);
+        const qint64 other = *library.createPlaylist(u"Other"_s);
+        const qint64 alsoKept = *library.createPlaylist(u"Also kept"_s);
+        QVERIFY(library.addToPlaylist(kept, {track(u"a"_s), track(u"b"_s), track(u"a"_s)}));
+        QVERIFY(library.addToPlaylist(other, {track(u"c"_s)}));
+        QVERIFY(library.addToPlaylist(alsoKept, {track(u"b"_s), track(u"d"_s)}));
+        QVERIFY(library.offlineTracks().isEmpty());
+
+        QSignalSpy changed(&library, &Library::playlistsChanged);
+        const QDateTime updated = library.playlist(kept)->updatedAt;
+        QVERIFY(library.setPlaylistOffline(kept, true));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(library.playlist(kept)->updatedAt, updated);
+        QCOMPARE(library.offlineTracks(), (QStringList{u"a"_s, u"b"_s}));
+        QVERIFY(library.setPlaylistOffline(alsoKept, true));
+        QStringList all = library.offlineTracks();
+        all.sort();
+        QCOMPARE(all, (QStringList{u"a"_s, u"b"_s, u"d"_s}));
+
+        // Added later: kept too.
+        QVERIFY(library.addToPlaylist(kept, {track(u"e"_s)}));
+        QVERIFY(library.offlineTracks().contains(u"e"_s));
+        QVERIFY(library.setPlaylistOffline(alsoKept, false));
+        QVERIFY(!library.offlineTracks().contains(u"d"_s));
+        QVERIFY(library.deletePlaylist(kept));
+        QVERIFY(library.offlineTracks().isEmpty());
+        QVERIFY(!library.setPlaylistOffline(kept, true));
     }
 
     void sortsPlaylists()

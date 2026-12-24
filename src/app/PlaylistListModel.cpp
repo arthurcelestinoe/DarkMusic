@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "PlaylistListModel.h"
 
 #include <algorithm>
@@ -26,6 +29,8 @@ QVariant PlaylistListModel::data(const QModelIndex &index, int role) const
         return p.trackCount;
     case ThumbnailRole:
         return p.thumbnail;
+    case OfflineRole:
+        return p.offline;
     }
     return {};
 }
@@ -37,6 +42,7 @@ QHash<int, QByteArray> PlaylistListModel::roleNames() const
         {NameRole, "name"},
         {TrackCountRole, "trackCount"},
         {ThumbnailRole, "thumbnail"},
+        {OfflineRole, "offline"},
     };
 }
 

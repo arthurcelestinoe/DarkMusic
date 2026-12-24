@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Material You (dynamic color) palette from the Android system, API 31+.
 
 #include "SystemTheme.h"

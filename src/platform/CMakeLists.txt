@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Platform integration that QML/Kirigami cannot do on its own.
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui Network)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS ColorScheme Config)

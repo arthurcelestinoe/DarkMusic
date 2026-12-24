@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # DarkMusic development container (podman).
 #
 #   ./dev.sh image            build (or rebuild) the image

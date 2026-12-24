@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Development image for DarkMusic: Qt 6 + KDE Frameworks 6 + Kirigami.
 # Build/run it through ./dev.sh, not by hand.
 FROM docker.io/library/archlinux:base-devel

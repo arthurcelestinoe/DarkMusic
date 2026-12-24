@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 if(ANDROID)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick QuickControls2 Svg)
     include(ECMAddAndroidApk)
@@ -118,6 +121,7 @@ if(ANDROID)
         view-refresh
         document-save
         view-sort
+        download
         view-media-lyrics
         handle-sort
     )

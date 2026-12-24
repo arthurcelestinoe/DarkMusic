@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 add_executable(innertube_test innertube_test.cpp)
 target_link_libraries(innertube_test PRIVATE darkmusic_innertube Qt6::Test)
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // LRCLIB responses, from saved copies of real ones.
 
 #include "providers/lrclib/LrcLibParser.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -358,8 +361,22 @@ Kirigami.ApplicationWindow {
             onRemoveRequested: row => App.playlists.removeTrack(row)
             onMoveRequested: (from, to) => App.playlists.moveTrack(from, to)
             onMoveFinished: App.playlists.finishMove()
+            status: !App.playlists.openOffline ? ""
+                : App.playlists.openDownloaded < App.playlists.openTracks.count
+                ? i18n("Downloading for offline: %1 of %2", App.playlists.openDownloaded, App.playlists.openTracks.count)
+                : i18n("Available offline")
 
             actions: [
+                // Its tracks stay on the device, those added later too.
+                Kirigami.Action {
+                    text: i18n("Keep offline")
+                    icon.name: "download"
+                    checkable: true
+                    checked: App.playlists.openOffline
+                    visible: App.playlists.offlineSupported
+                    displayHint: Kirigami.DisplayHint.KeepVisible
+                    onTriggered: App.playlists.openOffline = checked
+                },
                 // For good: the order chosen replaces the one made by hand
                 // (which "Undo" brings back).
                 Kirigami.Action {

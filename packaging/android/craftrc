@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Interactive shell for ./dev.sh android-shell: loads the Craft environment.
 [ -f ~/.bashrc ] && source ~/.bashrc
 source /home/user/CraftRoot/craft/craftenv.sh

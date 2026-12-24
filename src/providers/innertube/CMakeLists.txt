@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # YouTube / YouTube Music backend over the InnerTube API.
 # Implements the core interfaces; nothing outside this folder knows about YouTube.
 add_library(darkmusic_innertube STATIC

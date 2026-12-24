@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "PlaylistManager.h"
 
 #include <QHash>
@@ -8,9 +11,10 @@
 using namespace DarkMusic;
 using namespace Qt::StringLiterals;
 
-PlaylistManager::PlaylistManager(Library *library, QObject *parent)
+PlaylistManager::PlaylistManager(Library *library, OfflineTracks *offline, QObject *parent)
     : QObject(parent)
     , m_library(library)
+    , m_offline(offline)
     , m_list(new PlaylistListModel(this))
     , m_openTracks(new TrackListModel(library, this))
 {
@@ -21,6 +25,40 @@ PlaylistManager::PlaylistManager(Library *library, QObject *parent)
     connect(m_library, &Library::playlistsChanged, this, refreshList);
     // Covers the name, the tracks and deletion: playlistsChanged follows them all.
     connect(m_library, &Library::playlistsChanged, this, &PlaylistManager::refreshOpen);
+    if (m_offline) {
+        // Tracks added to an offline playlist (or removed) follow: every change
+        // to playlists comes with playlistsChanged.
+        connect(m_library, &Library::playlistsChanged, this, &PlaylistManager::updateOffline);
+        connect(m_offline, &OfflineTracks::changed, this, &PlaylistManager::countDownloaded);
+        updateOffline();
+    }
+}
+
+void PlaylistManager::updateOffline()
+{
+    m_offline->setWanted(m_library->offlineTracks());
+}
+
+void PlaylistManager::setOpenOffline(bool offline)
+{
+    if (m_openId != 0 && m_offline && offline != m_openOffline) {
+        m_library->setPlaylistOffline(m_openId, offline); // refreshOpen() follows
+    }
+}
+
+void PlaylistManager::countDownloaded()
+{
+    int downloaded = 0;
+    if (m_offline) {
+        for (int row = 0; row < m_openTracks->rowCount(); ++row) {
+            const Track *track = m_openTracks->trackAt(row);
+            downloaded += track && m_offline->isAvailable(track->videoId) ? 1 : 0;
+        }
+    }
+    if (downloaded != m_openDownloaded) {
+        m_openDownloaded = downloaded;
+        Q_EMIT openDownloadedChanged();
+    }
 }
 
 void PlaylistManager::open(qint64 id)
@@ -43,6 +81,11 @@ void PlaylistManager::refreshOpen()
         m_openName = playlist->name;
         Q_EMIT openNameChanged();
     }
+    if (m_openOffline != playlist->offline) {
+        m_openOffline = playlist->offline;
+        Q_EMIT openOfflineChanged();
+    }
+    countDownloaded();
 }
 
 bool PlaylistManager::create(const QString &name)

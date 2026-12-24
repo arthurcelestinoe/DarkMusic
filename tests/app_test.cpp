@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What the UI does with playlists and the queue, on an in-memory library.
 
 #include "FakeAudio.h"
@@ -10,6 +13,7 @@
 
 #include <QNetworkAccessManager>
 #include <QPromise>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -191,6 +195,58 @@ private Q_SLOTS:
         QCOMPARE(manager.list()->rowCount(), 0);
         QCOMPARE(manager.openTracks()->rowCount(), 0);
         QVERIFY(!manager.deleteOpen());
+    }
+
+    void keepsPlaylistsOffline()
+    {
+        struct FakeOffline : OfflineTracks {
+            QStringList wanted;
+            QSet<QString> available;
+            bool isAvailable(const QString &videoId) const override
+            {
+                return available.contains(videoId);
+            }
+            void setWanted(const QStringList &videoIds) override
+            {
+                wanted = videoIds;
+            }
+        };
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        FakeOffline offline;
+        PlaylistManager manager(&library, &offline);
+        QVERIFY(manager.offlineSupported());
+        QVERIFY(manager.create(u"Trip"_s));
+        const qint64 id = manager.list()->index(0).data(PlaylistListModel::PlaylistIdRole).toLongLong();
+        library.addToPlaylist(id, {track(u"a"_s), track(u"b"_s)});
+        manager.open(id);
+        QVERIFY(!manager.openOffline());
+        QVERIFY(offline.wanted.isEmpty());
+
+        QSignalSpy offlineChanged(&manager, &PlaylistManager::openOfflineChanged);
+        manager.setOpenOffline(true);
+        QVERIFY(manager.openOffline());
+        QCOMPARE(offlineChanged.count(), 1);
+        QVERIFY(manager.list()->index(0).data(PlaylistListModel::OfflineRole).toBool());
+        QCOMPARE(offline.wanted, (QStringList{u"a"_s, u"b"_s}));
+
+        // Downloads show as they finish.
+        QCOMPARE(manager.openDownloaded(), 0);
+        offline.available.insert(u"a"_s);
+        Q_EMIT offline.changed();
+        QCOMPARE(manager.openDownloaded(), 1);
+
+        // Added later: wanted too.
+        library.addToPlaylist(id, {track(u"c"_s)});
+        QCOMPARE(offline.wanted, (QStringList{u"a"_s, u"b"_s, u"c"_s}));
+
+        manager.setOpenOffline(false);
+        QVERIFY(offline.wanted.isEmpty());
+
+        // Without anything to keep audio in: the option is not there.
+        PlaylistManager plain(&library);
+        QVERIFY(!plain.offlineSupported());
     }
 
     void addChosenTrackOnce()

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "SqliteLibrary.h"
 
 #include <QDateTime>
@@ -184,7 +187,7 @@ bool SqliteLibrary::updateTrack(const Track &track)
 PlaylistList SqliteLibrary::queryPlaylists(const QString &where, const QVariantList &bindings) const
 {
     QSqlQuery query(m_database->connection());
-    query.prepare(u"SELECT p.id, p.name, p.description, p.created_at, p.updated_at, p.remote_id,"
+    query.prepare(u"SELECT p.id, p.name, p.description, p.created_at, p.updated_at, p.remote_id, p.offline,"
                   " COUNT(e.id), COALESCE(SUM(t.duration), 0),"
                   " (SELECT t1.thumbnail FROM playlist_entries e1 JOIN tracks t1 USING (video_id)"
                   "  WHERE e1.playlist_id = p.id ORDER BY e1.position LIMIT 1)"
@@ -205,9 +208,10 @@ PlaylistList SqliteLibrary::queryPlaylists(const QString &where, const QVariantL
             p.createdAt = fromMsecs(query.value(3));
             p.updatedAt = fromMsecs(query.value(4));
             p.remoteId = query.value(5).toString();
-            p.trackCount = query.value(6).toInt();
-            p.durationSeconds = query.value(7).toInt();
-            p.thumbnail = QUrl(query.value(8).toString());
+            p.offline = query.value(6).toBool();
+            p.trackCount = query.value(7).toInt();
+            p.durationSeconds = query.value(8).toInt();
+            p.thumbnail = QUrl(query.value(9).toString());
             result.append(p);
         }
     }
@@ -291,6 +295,34 @@ bool SqliteLibrary::deletePlaylist(qint64 id)
     }
     Q_EMIT playlistsChanged();
     return true;
+}
+
+bool SqliteLibrary::setPlaylistOffline(qint64 id, bool offline)
+{
+    // Not a change to the playlist itself: updated_at, its place in the list, stays.
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"UPDATE playlists SET offline = ? WHERE id = ?"_s);
+    query.addBindValue(offline ? 1 : 0);
+    query.addBindValue(id);
+    if (!exec(query) || query.numRowsAffected() == 0) {
+        return false;
+    }
+    Q_EMIT playlistsChanged();
+    return true;
+}
+
+QStringList SqliteLibrary::offlineTracks() const
+{
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"SELECT DISTINCT e.video_id FROM playlist_entries e JOIN playlists p ON p.id = e.playlist_id"
+                  " WHERE p.offline = 1 ORDER BY p.updated_at DESC, e.position"_s);
+    QStringList result;
+    if (exec(query)) {
+        while (query.next()) {
+            result.append(query.value(0).toString());
+        }
+    }
+    return result;
 }
 
 TrackList SqliteLibrary::playlistTracks(qint64 id) const
