@@ -267,4 +267,34 @@ Result<Artist> parseArtist(const QByteArray &json, const QString &id)
     return artist;
 }
 
+QString parseLyricsBrowseId(const QByteArray &json)
+{
+    const QJsonDocument doc = QJsonDocument::fromJson(json);
+    for (const QJsonObject &tab : findAll(doc[u"contents"_s], u"tabRenderer")) {
+        const QJsonValue browse = at(tab, u"endpoint.browseEndpoint");
+        if (at(browse, u"browseEndpointContextSupportedConfigs.browseEndpointContextMusicConfig.pageType").toString()
+                == u"MUSIC_PAGE_TYPE_TRACK_LYRICS"_s
+            && !tab[u"unselectable"_s].toBool()) {
+            return browse[u"browseId"_s].toString();
+        }
+    }
+    return {};
+}
+
+Result<Lyrics> parseLyricsPage(const QByteArray &json)
+{
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(json, &error);
+    if (!doc.isObject()) {
+        return fail(Error::Kind::Parse, u"invalid lyrics page: "_s + error.errorString());
+    }
+    const QJsonObject shelf = findFirst(doc[u"contents"_s], u"musicDescriptionShelfRenderer");
+    Lyrics lyrics;
+    lyrics.plain = runsText(at(shelf, u"description.runs")).replace(u"\r\n"_s, u"\n"_s);
+    if (!lyrics.isEmpty()) {
+        lyrics.source = runsText(at(shelf, u"footer.runs"));
+    }
+    return lyrics;
+}
+
 } // namespace DarkMusic::InnerTube

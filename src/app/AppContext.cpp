@@ -11,7 +11,7 @@ using namespace Qt::StringLiterals;
 
 static AppContext *s_instance = nullptr;
 
-AppContext::AppContext(MusicProvider *provider, Library *library, Player *player, QObject *parent)
+AppContext::AppContext(MusicProvider *provider, Library *library, Player *player, LyricsProvider *lyrics, QObject *parent)
     : QObject(parent)
     , m_provider(provider)
     , m_library(library)
@@ -24,6 +24,7 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     , m_history(new TrackListModel(library, this))
     , m_mostPlayed(new TrackListModel(library, this))
     , m_playlists(new PlaylistManager(library, this))
+    , m_lyrics(new LyricsModel(lyrics, player, this))
     , m_queueModel(new TrackListModel(library, this))
 {
     const auto refreshFavorites = [this] {

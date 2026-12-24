@@ -11,6 +11,8 @@ Kirigami.Page {
 
     readonly property Player player: App.player
     property bool queueVisible: false
+    //! The lyrics in place of the cover (a tap on the cover).
+    property bool lyricsVisible: false
     //! Room for the cover and the queue next to each other.
     readonly property bool wide: width > Kirigami.Units.gridUnit * 44
 
@@ -58,6 +60,18 @@ Kirigami.Page {
                 Layout.fillWidth: true
             }
             Controls.ToolButton {
+                icon.name: "view-media-lyrics"
+                text: page.lyricsVisible ? i18n("Hide lyrics") : i18n("Show lyrics")
+                display: Controls.AbstractButton.IconOnly
+                visible: !page.queueVisible || page.wide
+                checked: page.lyricsVisible
+                icon.color: checked ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                onClicked: page.lyricsVisible = !page.lyricsVisible
+                Controls.ToolTip.text: text
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+            Controls.ToolButton {
                 icon.name: "view-media-playlist-symbolic"
                 text: page.queueVisible ? i18n("Hide queue") : i18n("Show queue")
                 display: Controls.AbstractButton.IconOnly
@@ -88,10 +102,12 @@ Kirigami.Page {
                 Layout.preferredWidth: 1
 
                 Rectangle {
+                    id: cover
                     anchors.centerIn: parent
                     width: Math.min(parent.width, parent.height, Kirigami.Units.gridUnit * 26)
                     height: width
                     color: Kirigami.Theme.alternateBackgroundColor
+                    visible: !page.lyricsVisible
 
                     Image {
                         anchors.fill: parent
@@ -99,6 +115,27 @@ Kirigami.Page {
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                     }
+
+                    TapHandler {
+                        onTapped: page.lyricsVisible = true
+                    }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: i18n("Show lyrics")
+                    Accessible.onPressAction: page.lyricsVisible = true
+                }
+
+                LyricsView {
+                    id: lyricsView
+                    anchors.fill: parent
+                    visible: page.lyricsVisible
+                    onCloseRequested: page.lyricsVisible = false
+                }
+
+                // Fetched only while shown: each song costs requests.
+                Binding {
+                    target: App.lyrics
+                    property: "active"
+                    value: lyricsView.visible && page.visible
                 }
             }
 
@@ -141,13 +178,58 @@ Kirigami.Page {
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    id: artistLabel
+
                     readonly property bool failed: page.player.state === Player.Error
+                    //! The artists with a page.
+                    readonly property var artistLinks: App.currentTrackLinks.filter(link => link.kind === "artist")
+                    readonly property bool linked: !failed && artistLinks.length > 0
+
+                    function openArtist() {
+                        if (artistLinks.length === 1) {
+                            const link = artistLinks[0];
+                            App.catalogRequested(link.kind, link.itemId, link.title);
+                        } else {
+                            artistMenu.popup(artistLabel, 0, artistLabel.height);
+                        }
+                    }
 
                     text: failed ? page.player.errorString : page.player.artist
                     color: failed ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                     opacity: failed ? 1 : 0.7
+                    font.underline: linked && artistHover.hovered
                     elide: Text.ElideRight
                     Layout.fillWidth: true
+                    Accessible.role: linked ? Accessible.Link : Accessible.StaticText
+                    Accessible.onPressAction: if (linked) openArtist()
+
+                    // Its page: a tap on the name, as in other players.
+                    TapHandler {
+                        enabled: artistLabel.linked
+                        onTapped: artistLabel.openArtist()
+                    }
+                    HoverHandler {
+                        id: artistHover
+                        enabled: artistLabel.linked
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
+                    // Several artists with a page: which one.
+                    Controls.Menu {
+                        id: artistMenu
+
+                        Instantiator {
+                            model: artistLabel.artistLinks
+                            delegate: Controls.MenuItem {
+                                required property var modelData
+                                text: modelData.title
+                                icon.name: "view-media-artist"
+                                onTriggered: App.catalogRequested(modelData.kind, modelData.itemId, modelData.title)
+                            }
+                            onObjectAdded: (index, object) => artistMenu.insertItem(index, object)
+                            onObjectRemoved: (index, object) => artistMenu.removeItem(object)
+                        }
+                    }
                 }
             }
             Controls.ToolButton {

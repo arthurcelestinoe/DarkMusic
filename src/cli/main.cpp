@@ -4,6 +4,7 @@
 //   darkmusic-cli albums "daft punk"             # or: artists, playlists
 //   darkmusic-cli album MPREb_7ltM34kr0mH        # or: artist UCRr1xG_2WIDs18a6cIiCxeA
 //   darkmusic-cli playlist VLOLAK5uy_...           # all pages of a list, e.g. an artist's songs
+//   darkmusic-cli lyrics "get lucky daft punk"   # of the first song found, like the app
 //   darkmusic-cli resolve dQw4w9WgXcQ            # fallback chain, like the app
 //   darkmusic-cli resolve dQw4w9WgXcQ --all      # test every client separately
 //   darkmusic-cli resolve dQw4w9WgXcQ --clients my-clients.json
@@ -12,6 +13,7 @@
 #include "providers/innertube/InnerTubeStreamResolver.h"
 #include "core/CachingStreamResolver.h"
 #include "providers/innertube/YTMusicProvider.h"
+#include "providers/lrclib/LrcLibProvider.h"
 #include "storage/Database.h"
 #include "storage/SqliteKeyValueStore.h"
 #include "storage/SqliteStreamCache.h"
@@ -171,6 +173,39 @@ int browse(InnerTube::YTMusicProvider &provider, const QString &command, const Q
     });
 }
 
+//! The lyrics of the first song found for `query`: LRCLIB, then YouTube Music.
+int lyrics(InnerTube::YTMusicProvider &provider, LyricsProvider &lyricsProvider, const QString &query)
+{
+    provider.searchSongs(query).then(qApp, [&lyricsProvider](const Result<TrackList> &songs) {
+        if (!songs || songs->isEmpty()) {
+            out() << "error: " << (songs ? u"no songs"_s : songs.error().message) << Qt::endl;
+            quit(1);
+            return;
+        }
+        const Track track = songs->first();
+        printTracks({track});
+        lyricsProvider.lyrics(track).then(qApp, [](const Result<Lyrics> &lyrics) {
+            if (!lyrics) {
+                out() << "error: " << lyrics.error().message << Qt::endl;
+                quit(1);
+                return;
+            }
+            out() << "source: " << lyrics->source << (lyrics->instrumental ? " (instrumental)" : "") << '\n';
+            if (!lyrics->synced.isEmpty()) {
+                for (const LyricLine &line : lyrics->synced.first(std::min<qsizetype>(8, lyrics->synced.size()))) {
+                    out() << "  [" << formatDuration(int(line.timeMs / 1000)) << "] " << line.text << '\n';
+                }
+                out() << lyrics->synced.size() << " synced lines\n";
+            } else {
+                out() << lyrics->plain.left(300) << '\n';
+            }
+            out().flush();
+            quit(0);
+        });
+    });
+    return qApp->exec();
+}
+
 int resolve(StreamResolver &resolver, const QString &videoId, bool verbose)
 {
     QElapsedTimer timer;
@@ -231,7 +266,7 @@ int main(int argc, char *argv[])
     QCommandLineParser parser;
     parser.setApplicationDescription(u"DarkMusic backend diagnostics"_s);
     parser.addHelpOption();
-    parser.addPositionalArgument(u"command"_s, u"search|albums|artists|playlists <query> | album|artist|playlist <id> | resolve <videoId>"_s);
+    parser.addPositionalArgument(u"command"_s, u"search|albums|artists|playlists|lyrics <query> | album|artist|playlist <id> | resolve <videoId>"_s);
     parser.addPositionalArgument(u"argument"_s, u"query or id"_s);
     const QCommandLineOption allOption(u"all"_s, u"resolve: test every client separately"_s);
     const QCommandLineOption clientsOption(u"clients"_s, u"resolve: client profiles JSON to use"_s, u"file"_s);
@@ -256,6 +291,12 @@ int main(int argc, char *argv[])
     if (const QStringList browsing{u"albums"_s, u"artists"_s, u"playlists"_s, u"album"_s, u"artist"_s, u"playlist"_s}; browsing.contains(command)) {
         InnerTube::YTMusicProvider provider(&network);
         return browse(provider, command, argument);
+    }
+    if (command == u"lyrics"_s) {
+        InnerTube::YTMusicProvider provider(&network);
+        LrcLib::LrcLibProvider lrcLib(&network);
+        FallbackLyricsProvider lyricsProvider(&lrcLib, &provider);
+        return lyrics(provider, lyricsProvider, argument);
     }
 
     if (command == u"resolve"_s) {

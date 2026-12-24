@@ -2,6 +2,7 @@
 
 #include "CatalogDetails.h"
 #include "CatalogSearchModel.h"
+#include "LyricsModel.h"
 #include "PlaylistManager.h"
 #include "SearchModel.h"
 #include "TrackListModel.h"
@@ -42,6 +43,7 @@ class AppContext : public QObject
     Q_PROPERTY(TrackListModel *mostPlayed READ mostPlayed CONSTANT)
     Q_PROPERTY(PlaylistManager *playlists READ playlists CONSTANT)
     Q_PROPERTY(DarkMusic::Player *player READ player CONSTANT)
+    Q_PROPERTY(LyricsModel *lyrics READ lyrics CONSTANT)
     Q_PROPERTY(bool currentIsFavorite READ currentIsFavorite NOTIFY currentIsFavoriteChanged)
     //! trackLinks() of the track playing.
     Q_PROPERTY(QVariantList currentTrackLinks READ currentTrackLinks NOTIFY currentTrackLinksChanged)
@@ -55,7 +57,11 @@ class AppContext : public QObject
     Q_PROPERTY(int queuePosition READ queuePosition NOTIFY queueChanged)
 
 public:
-    AppContext(DarkMusic::MusicProvider *provider, DarkMusic::Library *library, DarkMusic::Player *player, QObject *parent = nullptr);
+    AppContext(DarkMusic::MusicProvider *provider,
+               DarkMusic::Library *library,
+               DarkMusic::Player *player,
+               DarkMusic::LyricsProvider *lyrics = nullptr,
+               QObject *parent = nullptr);
 
     static void setInstance(AppContext *instance);
     static AppContext *create(QQmlEngine *, QJSEngine *);
@@ -65,6 +71,7 @@ public:
     CatalogSearchModel *artistSearch() const { return m_artistSearch; }
     CatalogSearchModel *playlistSearch() const { return m_playlistSearch; }
     TrackListModel *favorites() const { return m_favorites; }
+    LyricsModel *lyrics() const { return m_lyrics; }
     TrackListModel *history() const { return m_history; }
     TrackListModel *mostPlayed() const { return m_mostPlayed; }
     PlaylistManager *playlists() const { return m_playlists; }
@@ -146,6 +153,7 @@ private:
     TrackListModel *m_history;
     TrackListModel *m_mostPlayed;
     PlaylistManager *m_playlists;
+    LyricsModel *m_lyrics;
     DarkMusic::PlayQueue m_queue;
     TrackListModel *m_queueModel;
     bool m_repeatTrack = false;

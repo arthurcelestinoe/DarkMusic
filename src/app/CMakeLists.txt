@@ -20,6 +20,8 @@ add_executable(darkmusic
     CatalogListModel.cpp
     CatalogSearchModel.h
     CatalogSearchModel.cpp
+    LyricsModel.h
+    LyricsModel.cpp
     MediaControlsBridge.h
     MediaControlsBridge.cpp
     PlaylistListModel.h
@@ -46,6 +48,7 @@ qt_add_qml_module(darkmusic
         qml/LibraryPage.qml
         qml/LibraryShelf.qml
         qml/LibraryTile.qml
+        qml/LyricsView.qml
         qml/Main.qml
         qml/SearchPage.qml
         qml/NowPlayingPage.qml
@@ -62,6 +65,7 @@ qt_add_qml_module(darkmusic
 target_link_libraries(darkmusic PRIVATE
     darkmusic_audiocache
     darkmusic_innertube
+    darkmusic_lrclib
     darkmusic_playback
     darkmusic_storage
     darkmusic_platform
@@ -114,6 +118,7 @@ if(ANDROID)
         view-refresh
         document-save
         view-sort
+        view-media-lyrics
         handle-sort
     )
     # The manifest carries the app id and version: generate it, then hand the

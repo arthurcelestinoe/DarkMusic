@@ -1,5 +1,6 @@
 add_subdirectory(core)
 add_subdirectory(providers/innertube)
+add_subdirectory(providers/lrclib)
 add_subdirectory(storage)
 add_subdirectory(audiocache)
 

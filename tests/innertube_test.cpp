@@ -563,6 +563,25 @@ private Q_SLOTS:
         QVERIFY(!parseWatchNext("not json", u"iQiYni9iBKk"_s));
     }
 
+    void lyricsOfTheService()
+    {
+        QCOMPARE(parseLyricsBrowseId(fixture("next_lyrics_tab.json")), u"MPLYt_2XgFnWHye4Y-7"_s);
+        // No lyrics: the tab is there, unselectable.
+        QJsonDocument doc = QJsonDocument::fromJson(fixture("next_lyrics_tab.json"));
+        QByteArray json = doc.toJson();
+        json.replace("\"title\": \"Lyrics\"", "\"title\": \"Lyrics\", \"unselectable\": true");
+        QVERIFY(parseLyricsBrowseId(json).isEmpty());
+        QVERIFY(parseLyricsBrowseId(fixture("next_song.json")).isEmpty());
+
+        const auto lyrics = parseLyricsPage(fixture("browse_lyrics.json"));
+        QVERIFY(lyrics.has_value());
+        QVERIFY(lyrics->synced.isEmpty());
+        QVERIFY(lyrics->plain.startsWith(u"First line of the song\nSecond line"_s));
+        QVERIFY(!lyrics->plain.contains(u'\r'));
+        QCOMPARE(lyrics->source, u"Source: LyricFind"_s);
+        QVERIFY(parseLyricsPage("{\"contents\": {}}")->isEmpty());
+    }
+
     void playlistHeader()
     {
         const auto page = parsePlaylistPage(fixture("browse_featured_playlist.json"));

@@ -1,5 +1,9 @@
 add_executable(innertube_test innertube_test.cpp)
 target_link_libraries(innertube_test PRIVATE darkmusic_innertube Qt6::Test)
+
+add_executable(lrclib_test lrclib_test.cpp)
+target_link_libraries(lrclib_test PRIVATE darkmusic_lrclib Qt6::Test)
+add_test(NAME lrclib_test COMMAND lrclib_test)
 add_test(NAME innertube_test COMMAND innertube_test)
 
 add_executable(core_test core_test.cpp)
@@ -22,6 +26,7 @@ add_executable(app_test app_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CatalogDetails.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CatalogListModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CatalogSearchModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/LyricsModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/MediaControlsBridge.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistListModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistManager.cpp

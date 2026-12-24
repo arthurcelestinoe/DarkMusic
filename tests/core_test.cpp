@@ -1,8 +1,10 @@
 // Backend-independent logic.
 
+#include "core/Lyrics.h"
 #include "core/PlayQueue.h"
 
 #include <QRandomGenerator>
+#include <QSignalSpy>
 #include <QTest>
 
 #include <algorithm>
@@ -147,6 +149,93 @@ private Q_SLOTS:
             orders.insert(playOrder(queue));
         }
         QVERIFY(orders.size() > 5);
+    }
+
+    void parsesLrc()
+    {
+        const QList<LyricLine> lines = parseLrc(u"[ar:Daft Punk]\n"
+                                                "[00:30.64] First line of the song\r\n"
+                                                "[00:35.1]Second line\n"
+                                                "\n"
+                                                "[01:02:345][00:10] Twice\n"
+                                                "[02:00]\n"
+                                                "no time here\n"_s);
+        QCOMPARE(lines.size(), 5);
+        QCOMPARE(lines[0], (LyricLine{10'000, u"Twice"_s}));
+        QCOMPARE(lines[1], (LyricLine{30'640, u"First line of the song"_s}));
+        QCOMPARE(lines[2], (LyricLine{35'100, u"Second line"_s}));
+        QCOMPARE(lines[3], (LyricLine{62'345, u"Twice"_s}));
+        // An empty timed line is a pause: kept, to leave the last words.
+        QCOMPARE(lines[4], (LyricLine{120'000, QString()}));
+        QVERIFY(parseLrc(u"plain words\nonly"_s).isEmpty());
+    }
+
+    void findsTheLineSung()
+    {
+        const QList<LyricLine> lines{{1000, u"a"_s}, {2000, u"b"_s}, {2000, u"b2"_s}, {5000, u"c"_s}};
+        QCOMPARE(lineAt(lines, 0), -1);
+        QCOMPARE(lineAt(lines, 999), -1);
+        QCOMPARE(lineAt(lines, 1000), 0);
+        QCOMPARE(lineAt(lines, 2500), 2);
+        QCOMPARE(lineAt(lines, 99'000), 3);
+        QCOMPARE(lineAt({}, 1000), -1);
+    }
+
+    void fallsBackForLyrics()
+    {
+        struct Fake : LyricsProvider {
+            std::optional<Result<Lyrics>> answer;
+            int asked = 0;
+            QFuture<Result<Lyrics>> lyrics(const Track &) override
+            {
+                ++asked;
+                return QtFuture::makeReadyValueFuture(*answer);
+            }
+        };
+        Lyrics synced;
+        synced.synced = {{0, u"la"_s}};
+        Lyrics plain;
+        plain.plain = u"la la"_s;
+        Lyrics instrumental;
+        instrumental.instrumental = true;
+        const Result<Lyrics> offline = fail(Error::Kind::Network, u"offline"_s);
+
+        const auto ask = [](LyricsProvider &provider) -> Result<Lyrics> {
+            auto future = provider.lyrics(Track{});
+            if (!QTest::qWaitFor([&] {
+                    return future.isFinished();
+                })) {
+                return fail(Error::Kind::Network, u"timed out"_s);
+            }
+            return future.result();
+        };
+        Fake first;
+        Fake second;
+        FallbackLyricsProvider both(&first, &second);
+
+        first.answer = synced;
+        second.answer = plain;
+        QCOMPARE(ask(both)->synced.size(), 1);
+        QCOMPARE(second.asked, 0);
+
+        first.answer = Lyrics{};
+        QCOMPARE(ask(both)->plain, u"la la"_s);
+        first.answer = offline;
+        QCOMPARE(ask(both)->plain, u"la la"_s);
+
+        // None anywhere: none, not an error, unless both failed.
+        first.answer = Lyrics{};
+        second.answer = offline;
+        QVERIFY(ask(both).has_value());
+        QVERIFY(ask(both)->isEmpty());
+        first.answer = offline;
+        QVERIFY(!ask(both).has_value());
+
+        // Instrumental: no words to look further for.
+        second.asked = 0;
+        first.answer = instrumental;
+        QVERIFY(ask(both)->instrumental);
+        QCOMPARE(second.asked, 0);
     }
 };
 

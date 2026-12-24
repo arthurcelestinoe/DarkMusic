@@ -1,0 +1,72 @@
+[
+ {
+  "id": 23254271,
+  "trackName": "Volta Pro Meu Coração (Ao Vivo)",
+  "artistName": "João Carreiro",
+  "albumName": "Volta Pro Meu Coração (Ao Vivo)",
+  "duration": 222.0,
+  "instrumental": false,
+  "plainLyrics": "First line of the song\nSecond line\nThird line",
+  "syncedLyrics": null
+ },
+ {
+  "id": 13096542,
+  "trackName": "Volta pro Meu Coração",
+  "artistName": "João Carreiro & Capataz",
+  "albumName": "Lado A, Lado B",
+  "duration": 202.0,
+  "instrumental": false,
+  "plainLyrics": "First line of the song\nSecond line\nThird line",
+  "syncedLyrics": "[00:14.20] First line of the song\n[00:18.75] Second line\n[00:23.10] Third line"
+ },
+ {
+  "id": 12580994,
+  "trackName": "Volta Pro Meu Coração",
+  "artistName": "João Carreiro & Capataz",
+  "albumName": "Hits Sertanejo 2.3",
+  "duration": 202.0,
+  "instrumental": false,
+  "plainLyrics": "First line of the song\nSecond line\nThird line",
+  "syncedLyrics": "[00:14.20] First line of the song\n[00:18.75] Second line\n[00:23.10] Third line"
+ },
+ {
+  "id": 33454614,
+  "trackName": "Volta pro Meu Coração",
+  "artistName": "João Carreiro & Capataz",
+  "albumName": "Lado A, Lado B",
+  "duration": 206.0,
+  "instrumental": false,
+  "plainLyrics": "First line of the song\nSecond line\nThird line",
+  "syncedLyrics": "[00:14.20] First line of the song\n[00:18.75] Second line\n[00:23.10] Third line"
+ },
+ {
+  "id": 40478257,
+  "trackName": "Volta pro Meu Coração",
+  "artistName": "João Carreiro & Capataz",
+  "albumName": "Coletânea - Só As Antigas - Relembrando As Minhas Composições",
+  "duration": 202.0,
+  "instrumental": false,
+  "plainLyrics": "First line of the song\nSecond line\nThird line",
+  "syncedLyrics": "[00:14.20] First line of the song\n[00:18.75] Second line\n[00:23.10] Third line"
+ },
+ {
+  "id": 13421115,
+  "trackName": "Pot-Pourri: Volta Pro Meu Coração / O Que Essa Moça Fez Aqui",
+  "artistName": "João Carreiro",
+  "albumName": "Brutos de Verdade",
+  "duration": 216.0,
+  "instrumental": false,
+  "plainLyrics": "First line of the song\nSecond line\nThird line",
+  "syncedLyrics": "[00:14.20] First line of the song\n[00:18.75] Second line\n[00:23.10] Third line"
+ },
+ {
+  "id": 11787460,
+  "trackName": "Pot-Pourri: Volta Pro Meu Coração / O Que Essa Moça Fez Aqui",
+  "artistName": "João Carreiro",
+  "albumName": "João Carreiro 2020",
+  "duration": 216.0,
+  "instrumental": false,
+  "plainLyrics": "First line of the song\nSecond line\nThird line",
+  "syncedLyrics": "[00:14.20] First line of the song\n[00:18.75] Second line\n[00:23.10] Third line"
+ }
+]

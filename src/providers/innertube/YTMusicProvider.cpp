@@ -109,6 +109,26 @@ QFuture<Result<Track>> YTMusicProvider::track(const QString &videoId)
         });
 }
 
+QFuture<Result<Lyrics>> YTMusicProvider::lyrics(const Track &track)
+{
+    // The song's "Lyrics" tab leads to them.
+    return post(u"next", {{u"videoId"_s, track.videoId}, {u"isAudioOnly"_s, true}})
+        .then(this,
+              [this](const Result<QByteArray> &next) -> QFuture<Result<Lyrics>> {
+                  if (!next) {
+                      return QtFuture::makeReadyValueFuture(Result<Lyrics>(std::unexpected(next.error())));
+                  }
+                  const QString browseId = parseLyricsBrowseId(*next);
+                  if (browseId.isEmpty()) {
+                      return QtFuture::makeReadyValueFuture(Result<Lyrics>(Lyrics{}));
+                  }
+                  return post(u"browse", {{u"browseId"_s, browseId}}).then(this, [](const Result<QByteArray> &page) -> Result<Lyrics> {
+                      return page.and_then(parseLyricsPage);
+                  });
+              })
+        .unwrap();
+}
+
 QFuture<Result<Album>> YTMusicProvider::album(const QString &id)
 {
     return post(u"browse", {{u"browseId"_s, id}}).then(this, [id](const Result<QByteArray> &body) -> Result<Album> {

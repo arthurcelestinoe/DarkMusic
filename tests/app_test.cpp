@@ -3,6 +3,7 @@
 #include "FakeAudio.h"
 #include "app/AppContext.h"
 #include "app/MediaControlsBridge.h"
+#include "app/LyricsModel.h"
 #include "app/PlaylistManager.h"
 #include "storage/Database.h"
 #include "storage/SqliteLibrary.h"
@@ -381,6 +382,81 @@ private Q_SLOTS:
 
         context.play(songs->tracks(), 0);
         QCOMPARE(context.currentTrackLinks().size(), 2);
+    }
+
+    void lyricsFollowTheSong()
+    {
+        struct FakeLyrics : LyricsProvider {
+            QList<std::pair<QString, std::shared_ptr<QPromise<Result<Lyrics>>>>> asked;
+            QFuture<Result<Lyrics>> lyrics(const Track &track) override
+            {
+                auto promise = std::make_shared<QPromise<Result<Lyrics>>>();
+                promise->start();
+                asked.append({track.videoId, promise});
+                return promise->future();
+            }
+            void answer(int i, Result<Lyrics> lyrics)
+            {
+                asked[i].second->addResult(std::move(lyrics));
+                asked[i].second->finish();
+            }
+        };
+        FakeResolver resolver;
+        Player player(&resolver);
+        FakeLyrics provider;
+        LyricsModel model(&provider, &player);
+        Lyrics synced;
+        synced.synced = {{0, u"one"_s}, {60'000, u"two"_s}};
+        synced.source = u"LRCLIB"_s;
+
+        // Not shown: nothing asked.
+        player.play(::track(u"a"_s));
+        QCOMPARE(provider.asked.size(), 0);
+        QCOMPARE(model.status(), LyricsModel::Idle);
+
+        model.setActive(true);
+        QCOMPARE(provider.asked.size(), 1);
+        QCOMPARE(model.status(), LyricsModel::Loading);
+        provider.answer(0, synced);
+        QTRY_COMPARE(model.status(), LyricsModel::Ready);
+        QVERIFY(model.synced());
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.data(model.index(1), LyricsModel::TextRole).toString(), u"two"_s);
+        QCOMPARE(model.data(model.index(1), LyricsModel::TimeRole).toLongLong(), 60'000);
+        QCOMPARE(model.currentLine(), 0);
+
+        // Next song: the answer for it only, even if the old one comes late.
+        player.play(::track(u"b"_s));
+        player.play(::track(u"c"_s));
+        QCOMPARE(provider.asked.size(), 3);
+        Lyrics plain;
+        plain.plain = u"la\nla la"_s;
+        provider.answer(2, plain);
+        provider.answer(1, synced);
+        QTRY_COMPARE(model.status(), LyricsModel::Ready);
+        QVERIFY(!model.synced());
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.data(model.index(1), LyricsModel::TimeRole).toLongLong(), -1);
+        QCOMPARE(model.currentLine(), -1);
+
+        // Back to a song seen: no one asked.
+        player.play(::track(u"a"_s));
+        QCOMPARE(provider.asked.size(), 3);
+        QCOMPARE(model.status(), LyricsModel::Ready);
+        QCOMPARE(model.rowCount(), 2);
+        QVERIFY(model.synced());
+
+        // None, and a failure that retry() asks again for.
+        player.play(::track(u"d"_s));
+        provider.answer(3, Lyrics{});
+        QTRY_COMPARE(model.status(), LyricsModel::Unavailable);
+        QCOMPARE(model.rowCount(), 0);
+        player.play(::track(u"e"_s));
+        provider.answer(4, fail(Error::Kind::Network, u"offline"_s));
+        QTRY_COMPARE(model.status(), LyricsModel::Failed);
+        model.retry();
+        QCOMPARE(provider.asked.size(), 6);
+        QCOMPARE(provider.asked.last().first, u"e"_s);
     }
 
     void reordersPlaylists()

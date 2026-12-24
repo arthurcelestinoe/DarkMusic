@@ -63,24 +63,31 @@ Controls.ItemDelegate {
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing
 
-        Kirigami.ListItemDragHandle {
-            visible: trackRow.reorderable
-            listItem: trackRow
-            listView: trackRow.listView
-            onMoveRequested: (from, to) => trackRow.moveRequested(from, to)
-            onDropped: {
-                // Lifted out of the list and back, the row never hears that the
-                // pointer left: it would stay drawn as hovered.
-                if (trackRow.hoverEnabled) {
-                    trackRow.hoverEnabled = false;
-                    trackRow.hoverEnabled = Qt.binding(() => !Kirigami.Settings.tabletMode);
-                }
-                trackRow.moveFinished();
-            }
-            // Moved with the keyboard (Space, then the arrows) until it leaves that mode.
-            onReorderModeActiveChanged: {
-                if (!reorderModeActive) {
-                    trackRow.moveFinished();
+        // Only where rows can be moved: hidden, the handle still lays itself
+        // out, in a binding loop on its width (Breeze, on Android).
+        Loader {
+            active: trackRow.reorderable
+            visible: active
+            sourceComponent: Component {
+                Kirigami.ListItemDragHandle {
+                    listItem: trackRow
+                    listView: trackRow.listView
+                    onMoveRequested: (from, to) => trackRow.moveRequested(from, to)
+                    onDropped: {
+                        // Lifted out of the list and back, the row never hears that the
+                        // pointer left: it would stay drawn as hovered.
+                        if (trackRow.hoverEnabled) {
+                            trackRow.hoverEnabled = false;
+                            trackRow.hoverEnabled = Qt.binding(() => !Kirigami.Settings.tabletMode);
+                        }
+                        trackRow.moveFinished();
+                    }
+                    // Moved with the keyboard (Space, then the arrows) until it leaves that mode.
+                    onReorderModeActiveChanged: {
+                        if (!reorderModeActive) {
+                            trackRow.moveFinished();
+                        }
+                    }
                 }
             }
         }

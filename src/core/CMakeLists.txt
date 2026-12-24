@@ -15,6 +15,8 @@ add_library(darkmusic_core STATIC
     CachingStreamResolver.h
     CachingStreamResolver.cpp
     Library.h
+    Lyrics.h
+    Lyrics.cpp
     Playlist.h
     PlayQueue.h
     PlayQueue.cpp

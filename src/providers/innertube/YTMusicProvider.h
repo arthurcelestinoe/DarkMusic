@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Lyrics.h"
 #include "core/MusicProvider.h"
 
 #include <QJsonObject>
@@ -14,7 +15,7 @@ namespace DarkMusic::InnerTube
 {
 
 //! Catalogue access through music.youtube.com/youtubei/v1 with the WEB_REMIX client.
-class YTMusicProvider : public QObject, public MusicProvider
+class YTMusicProvider : public QObject, public MusicProvider, public LyricsProvider
 {
     Q_OBJECT
 public:
@@ -26,6 +27,8 @@ public:
     QFuture<Result<Artist>> artist(const QString &id) override;
     QFuture<Result<CatalogPlaylist>> playlist(const QString &id) override;
     QFuture<Result<Track>> track(const QString &videoId) override;
+    //! Plain lyrics, as the app shows them; never synced.
+    QFuture<Result<Lyrics>> lyrics(const Track &track) override;
     QUrl coverAtSize(const QUrl &cover, int size) const override;
 
 private:

@@ -11,6 +11,7 @@
 #include "platform/SystemTheme.h"
 #include "providers/innertube/InnerTubeStreamResolver.h"
 #include "providers/innertube/YTMusicProvider.h"
+#include "providers/lrclib/LrcLibProvider.h"
 #include "storage/Database.h"
 #include "storage/SqliteKeyValueStore.h"
 #include "storage/SqliteLibrary.h"
@@ -119,7 +120,10 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
         old->deleteLater();
         player.retryLoading();
     });
-    AppContext context(&provider, &library, &player);
+    // Synced lyrics from LRCLIB; YouTube Music knows plain ones of more songs.
+    LrcLib::LrcLibProvider lrcLib(&network);
+    FallbackLyricsProvider lyrics(&lrcLib, &provider);
+    AppContext context(&provider, &library, &player, &lyrics);
     AppContext::setInstance(&context);
 #ifdef Q_OS_ANDROID
     Platform::AndroidMediaControls mediaControls;

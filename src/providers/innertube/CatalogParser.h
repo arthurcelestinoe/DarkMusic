@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Catalog.h"
+#include "core/Lyrics.h"
 #include "core/Error.h"
 
 #include <QByteArray>
@@ -29,5 +30,13 @@ struct PlaylistPage {
     QString continuation;
 };
 Result<PlaylistPage> parsePlaylistPage(const QByteArray &json);
+
+//! The browse id of the "Lyrics" tab of a /next response; empty when the song
+//! has none (the tab is there, but unselectable).
+QString parseLyricsBrowseId(const QByteArray &json);
+
+//! The lyrics page (/browse with the id above): plain text, and its source
+//! ("Source: LyricFind").
+Result<Lyrics> parseLyricsPage(const QByteArray &json);
 
 } // namespace DarkMusic::InnerTube
