@@ -44,5 +44,7 @@ class Package(CMakePackageBase):
 
     def createPackage(self):
         self.defines["executable"] = r"bin\darkmusic.exe"
+        # The AppImage packager looks for <appname>.desktop; ours is named after the app id.
+        self.defines["desktopFile"] = "io.github.arthurcelestinoe.DarkMusic"
         self.addExecutableFilter(r"(bin|libexec)/(?!(darkmusic)).*")
         return super().createPackage()

@@ -73,6 +73,7 @@ Controls.ItemDelegate {
             visible: active
             sourceComponent: Component {
                 Kirigami.ListItemDragHandle {
+                    id: dragHandle
                     listItem: trackRow
                     listView: trackRow.listView
                     onMoveRequested: (from, to) => trackRow.moveRequested(from, to)
@@ -85,10 +86,15 @@ Controls.ItemDelegate {
                         }
                         trackRow.moveFinished();
                     }
-                    // Moved with the keyboard (Space, then the arrows) until it leaves that mode.
-                    onReorderModeActiveChanged: {
-                        if (!reorderModeActive) {
-                            trackRow.moveFinished();
+                    // Moved with the keyboard (Space, then the arrows) until it leaves that
+                    // mode. Kirigami has that mode since 6.26; older ones lack the signal.
+                    Connections {
+                        target: dragHandle
+                        ignoreUnknownSignals: true
+                        function onReorderModeActiveChanged() {
+                            if (!dragHandle.reorderModeActive) {
+                                trackRow.moveFinished();
+                            }
                         }
                     }
                 }

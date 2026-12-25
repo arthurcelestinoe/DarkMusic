@@ -23,7 +23,8 @@ option(DARKMUSIC_BUILD_TESTS "Build unit tests" ${_host_tools})
 # package name (which can never change once published). Set it here only.
 set(DARKMUSIC_APP_ID "io.github.arthurcelestinoe.DarkMusic" CACHE STRING "Application id")
 
-set(QT_MIN_VERSION 6.6)
+# 6.9: SafeArea, which keeps the UI clear of the Android system bars.
+set(QT_MIN_VERSION 6.9)
 set(KF_MIN_VERSION 6.0)
 
 find_package(ECM ${KF_MIN_VERSION} REQUIRED NO_MODULE)

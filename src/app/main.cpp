@@ -65,7 +65,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
 #endif
     KLocalizedString::setApplicationDomain("darkmusic");
 
-    KAboutData about(u"darkmusic"_s, i18n("DarkMusic"), u"0.1.0"_s, i18n("Music streaming client"), KAboutLicense::GPL_V3);
+    KAboutData about(u"darkmusic"_s, i18n("DarkMusic"), QStringLiteral(DARKMUSIC_VERSION), i18n("Music streaming client"), KAboutLicense::GPL_V3);
     about.setDesktopFileName(QStringLiteral(DARKMUSIC_APP_ID));
     KAboutData::setApplicationData(about);
 

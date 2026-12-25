@@ -43,6 +43,7 @@ abandoned original by anandnet.
 | `./dev.sh android-setup` | Bootstraps KDE Craft and our dependencies into the `darkmusic-craft` volume. |
 | `./dev.sh apk` | Builds the arm64 APK, debug-signed: `build-android/darkmusic-arm64-debug.apk`. |
 | `./dev.sh android-shell` | A shell inside the Craft environment. |
+| `./dev.sh package <kind> [image]` | Builds a release package into `dist/`, as CI does: `deb`, `rpm`, `arch` or `appimage`. |
 
 - **Headless screenshot:**
   `./dev.sh run bash -c 'QT_QPA_PLATFORM=offscreen DARKMUSIC_SCREENSHOT=build/shots/x.png build/bin/darkmusic'`
@@ -80,6 +81,44 @@ podman run --rm --userns=keep-id --security-opt label=disable --device /dev/bus/
   get lost. Send a harmless one first.
 - Leave the device as you found it, e.g. restore `cmd uimode night` and stop
   playback.
+
+## Packaging and releases
+
+Each package has a script in `packaging/` that runs inside a container of its
+distribution. CI (`.github/workflows/release.yml`) and `./dev.sh package` run
+the same scripts.
+
+| Package | Recipe | Built on |
+|---|---|---|
+| `.deb` | `packaging/debian/` | Ubuntu 26.04, Debian testing |
+| `.rpm` | `packaging/rpm/darkmusic.spec` | Fedora 43 and 44, openSUSE Leap 16.0 and Tumbleweed |
+| Arch | `packaging/arch/PKGBUILD` | Arch Linux (a reference for the AUR) |
+| AppImage | `packaging/appimage/` | KDE's AlmaLinux 9 Craft image, with Qt and KF6 from KDE's cache |
+| APK | `packaging/android/` | KDE's Android image, with Craft |
+
+- **Making a release:** set the version in `CMakeLists.txt` (`project(... VERSION)`),
+  `pkgver` in the PKGBUILD, and add a `<release>` to `data/app.metainfo.xml.in`.
+  Then tag `vX.Y.Z` and push the tag. CI checks that the three agree, builds every
+  package and drafts a GitHub release with them, for the maintainer to publish.
+  Running the workflow by hand builds the packages without a release.
+- **The APK's release key** comes from the `ANDROID_KEYSTORE*` secrets (see the
+  workflow). A tag without them fails rather than publish a debug-signed APK.
+- **Minimum versions:** Qt 6.9 (`SafeArea`). Debian 13 has 6.8, so it gets the
+  AppImage. Kirigami goes down to 6.16 (Leap 16.0): check before using newer
+  Kirigami API, and guard it as in `TrackDelegate.qml`.
+- **Nothing nonfree in packages.** KDE's Craft builds FFmpeg with
+  `--enable-nonfree`, which labels it "nonfree and unredistributable" though
+  no nonfree part is in it. `build-appimage.sh` removes the flag and rebuilds
+  FFmpeg. The APK has no FFmpeg: Qt uses Android's own player there. Check
+  `strings libavutil.so* | grep license` in an AppImage after Craft updates.
+- **AppArmor and rootless podman:** a host profile for `/usr/bin/curl` also
+  confines the curl inside a container, which then cannot read AlmaLinux's
+  certificates. `./dev.sh package appimage` works around it locally; CI's
+  Docker containers are not affected.
+- **Run-time dependencies** of a package include QML modules and Qt plugins,
+  which no tool detects: the Kirigami and `org.kde.desktop` QML modules, the
+  SQLite driver, the SVG icon engine, TLS. Test a package by installing it in a
+  clean container and taking a headless screenshot (see above).
 
 ## Architecture
 
@@ -158,6 +197,9 @@ one of them, and do not start one unasked.
   be `finish()`ed, or later `COMMIT`s fail.
 
 ## Known pitfalls
+
+- **Ninja ignores `MAKEFLAGS`.** Limit parallel jobs with
+  `CMAKE_BUILD_PARALLEL_LEVEL` (or `-j`), or a build may run out of memory.
 
 - **Stale Craft builds:** Craft calls an installed package "up to date" and
   skips compile and install. `build-apk.sh` passes `-i` for that reason.

@@ -1,0 +1,5 @@
+darkmusic (@VERSION@) @DIST@; urgency=medium
+
+  * Release @UPSTREAM@.
+
+ -- Arthur Celestino <arthurcelestinoe@users.noreply.github.com>  @DATE@

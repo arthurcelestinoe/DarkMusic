@@ -29,6 +29,23 @@ DarkMusic plays music from YouTube Music without an account. Your library
   system's Material You colors.
 - **On Linux**: follows the desktop's color scheme.
 
+## Installing
+
+Download DarkMusic from the [releases page](https://github.com/arthurcelestinoe/DarkMusic/releases):
+
+| System | Package |
+|---|---|
+| Android 9 or later (arm64) | `DarkMusic-<version>-arm64.apk` |
+| Any Linux distribution (x86_64) | `DarkMusic-<version>-x86_64.AppImage` |
+| Ubuntu 26.04 and derivatives | `darkmusic_<version>-1~ubuntu26.04_amd64.deb` |
+| Debian testing | `darkmusic_<version>-1~debianforky_amd64.deb` |
+| Fedora 43, 44 | `darkmusic-<version>-1.fc43.x86_64.rpm`, `….fc44.x86_64.rpm` |
+| openSUSE Leap 16.0, Tumbleweed | `darkmusic-<version>-1.leap16.0.x86_64.rpm`, `….tumbleweed.x86_64.rpm` |
+| Arch Linux and derivatives | `PKGBUILD` (build it with `makepkg -si`) |
+
+DarkMusic needs Qt 6.9 or later. Debian 13 ships an older Qt: use the AppImage
+there.
+
 ## Privacy
 
 DarkMusic has no account and no telemetry. It connects to:

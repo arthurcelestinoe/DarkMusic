@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Reference PKGBUILD for Arch Linux and derivatives, e.g. for the AUR.
+# After a release is tagged, run `updpkgsums` to put the real checksum in.
+# Maintainer: Arthur Celestino <arthurcelestinoe at users dot noreply dot github dot com>
+
+pkgname=darkmusic
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='YouTube Music client built with Qt 6 and Kirigami'
+arch=('x86_64' 'aarch64')
+url='https://github.com/arthurcelestinoe/DarkMusic'
+license=('GPL-3.0-or-later')
+depends=(
+    'breeze-icons'
+    'gcc-libs'
+    'glibc'
+    'hicolor-icon-theme'
+    'kcolorscheme'
+    'kconfig'
+    'kcoreaddons'
+    'ki18n'
+    'kiconthemes'
+    'kirigami'
+    'qqc2-desktop-style'
+    'qt6-base'
+    'qt6-declarative'
+    'qt6-multimedia'
+    'qt6-multimedia-ffmpeg'
+    'qt6-svg'
+)
+makedepends=('cmake' 'extra-cmake-modules' 'ninja')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cmake -B build -S "DarkMusic-$pkgver" -G Ninja \
+        -DCMAKE_BUILD_TYPE=None \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DDARKMUSIC_BUILD_CLI=OFF
+    cmake --build build
+}
+
+check() {
+    QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+}

@@ -1,0 +1,213 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Builds every package and drafts a GitHub release with them.
+#
+# - Pushing a tag vX.Y.Z (matching the version in CMakeLists.txt) builds all
+#   packages and creates a draft release with them, to review and publish.
+# - Running it by hand (Actions > Release > Run workflow) builds the same
+#   packages as artifacts of the run, without a release: a rehearsal.
+#
+# Each package is built by its script in packaging/, the same one that
+# `./dev.sh package` runs locally.
+#
+# The APK is signed with the release key from these repository secrets:
+#   ANDROID_KEYSTORE           the keystore file, base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD  its password
+#   ANDROID_KEY_ALIAS          the key's alias in it
+#   ANDROID_KEY_PASSWORD       the key's password
+# Without them a rehearsal signs with a throwaway debug key, and a tag fails:
+# an APK published with one key cannot be updated by one signed with another.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        name: Compare the tag with the version in the sources
+        run: |
+          version=$(sed -n 's/^project(DarkMusic VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          fail=0
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version $version in CMakeLists.txt"; fail=1
+          fi
+          if ! grep -q "^pkgver=$version$" packaging/arch/PKGBUILD; then
+            echo "::error file=packaging/arch/PKGBUILD::pkgver is not $version"; fail=1
+          fi
+          if ! grep -q "<release version=\"$version\"" data/app.metainfo.xml.in; then
+            echo "::error file=data/app.metainfo.xml.in::No <release> entry for $version"; fail=1
+          fi
+          exit $fail
+
+  deb:
+    name: deb (${{ matrix.image }})
+    needs: version
+    runs-on: ubuntu-latest
+    container: docker.io/library/${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Debian 13 has Qt 6.8, older than the 6.9 we need: it gets the AppImage.
+        image: ['ubuntu:26.04', 'debian:testing']
+    steps:
+      # The build script lists the sources with git.
+      - run: apt-get update -q && apt-get install -y -q git
+      - uses: actions/checkout@v7
+      - run: bash packaging/debian/build-deb.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-${{ strategy.job-index }}
+          path: dist/*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: rpm (${{ matrix.image }})
+    needs: version
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - registry.fedoraproject.org/fedora:43
+          - registry.fedoraproject.org/fedora:44
+          - registry.opensuse.org/opensuse/leap:16.0
+          - registry.opensuse.org/opensuse/tumbleweed
+    steps:
+      - run: if command -v zypper; then zypper --non-interactive install -y git tar gzip; else dnf install -y git; fi
+      - uses: actions/checkout@v7
+      - run: bash packaging/rpm/build-rpm.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rpm-${{ strategy.job-index }}
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  arch:
+    name: Arch Linux (PKGBUILD)
+    needs: version
+    runs-on: ubuntu-latest
+    container: docker.io/library/archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v7
+      - run: bash packaging/arch/build-arch.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arch
+          path: |
+            dist/*.pkg.tar.zst
+            dist/PKGBUILD
+          if-no-files-found: error
+
+  appimage:
+    name: AppImage
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make room for Craft
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/craft/downloads
+          key: craft-appimage-${{ hashFiles('packaging/craft/**') }}
+          restore-keys: craft-appimage-
+      - name: Build with Craft
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" -v "$RUNNER_TEMP/craft:/craft" \
+            -e APPIMAGE_EXTRACT_AND_RUN=1 \
+            invent-registry.kde.org/sysadmin/ci-images/craft-appimage-alma9:latest \
+            bash packaging/appimage/build-appimage.sh
+          sudo chown -R "$(id -u):$(id -g)" dist "$RUNNER_TEMP/craft/downloads"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
+    steps:
+      - name: Make room for Craft
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v7
+      - name: Release key
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keys/release.keystore"
+            chmod a+r "$RUNNER_TEMP/keys/release.keystore"
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "::error::The ANDROID_KEYSTORE secret is missing: a release APK needs the release key."
+            exit 1
+          else
+            echo "::warning::No ANDROID_KEYSTORE secret: the APK is signed with a debug key."
+          fi
+      - name: Build with Craft
+        env:
+          DARKMUSIC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DARKMUSIC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DARKMUSIC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          keystore=()
+          if [[ -f "$RUNNER_TEMP/keys/release.keystore" ]]; then
+            keystore=(-e DARKMUSIC_KEYSTORE=/keys/release.keystore
+                      -e DARKMUSIC_KEYSTORE_PASSWORD -e DARKMUSIC_KEY_ALIAS -e DARKMUSIC_KEY_PASSWORD)
+          fi
+          # The image builds as its own user: let it write into the checkout.
+          chmod -R a+rwX .
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" -v "$RUNNER_TEMP/keys:/keys:ro" \
+            -e DARKMUSIC_SRC="$PWD" "${keystore[@]}" \
+            invent-registry.kde.org/sysadmin/ci-images/android-qt611:latest \
+            bash -c 'bash packaging/android/setup.sh && bash packaging/android/build-apk.sh'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: build-android/*.apk
+          if-no-files-found: error
+
+  release:
+    name: Draft the release
+    if: github.ref_type == 'tag'
+    needs: [version, deb, rpm, arch, appimage, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "DarkMusic $VERSION" --generate-notes -- *

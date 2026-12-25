@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+Source: darkmusic
+Section: sound
+Priority: optional
+Maintainer: Arthur Celestino <arthurcelestinoe@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               cmake,
+               ninja-build,
+               extra-cmake-modules,
+               qt6-base-dev,
+               qt6-declarative-dev,
+               qt6-multimedia-dev,
+               qt6-svg-dev,
+               libkirigami-dev,
+               libkf6i18n-dev,
+               libkf6coreaddons-dev,
+               libkf6iconthemes-dev,
+               libkf6colorscheme-dev,
+               libkf6config-dev,
+               libqt6sql6-sqlite,
+               appstream,
+               desktop-file-utils
+Standards-Version: 4.7.0
+Homepage: https://github.com/arthurcelestinoe/DarkMusic
+Vcs-Browser: https://github.com/arthurcelestinoe/DarkMusic
+Vcs-Git: https://github.com/arthurcelestinoe/DarkMusic.git
+Rules-Requires-Root: no
+
+Package: darkmusic
+Architecture: any
+# QML modules and plugins are loaded at run time, so shlibs cannot see them.
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         libqt6sql6-sqlite,
+         qml6-module-org-kde-kirigami,
+         qml6-module-org-kde-desktop,
+         qt6-svg-plugins,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-window,
+         qml6-module-qtqml-workerscript,
+         kf6-breeze-icon-theme | breeze-icon-theme
+Recommends: qt6-wayland
+Description: YouTube Music client
+ DarkMusic plays music from YouTube Music without an account. Favorites,
+ playlists and history stay on the device.
+ .
+ It searches songs, albums, artists and playlists, keeps playlists
+ offline, and shows synced lyrics.

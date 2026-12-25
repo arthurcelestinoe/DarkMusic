@@ -17,6 +17,8 @@ add_executable(storage_test storage_test.cpp)
 target_link_libraries(storage_test PRIVATE darkmusic_storage Qt6::Test)
 add_test(NAME storage_test COMMAND storage_test)
 
+# KF6 ColorScheme links to Qt6::Gui, and not every distribution's KF6 finds it.
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS ColorScheme Config)
 add_executable(platform_test platform_test.cpp)
 target_link_libraries(platform_test PRIVATE darkmusic_platform KF6::ColorScheme KF6::ConfigCore Qt6::Test)

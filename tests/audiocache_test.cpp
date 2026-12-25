@@ -442,8 +442,8 @@ private Q_SLOTS:
 
         // A refused URL is resolved afresh next time.
         upstream.status = 403;
-        offline.setWanted({u"a"_s, u"b"_s, u"d"_s});
         resolver.urls[u"d"_s] = upstream.url();
+        offline.setWanted({u"a"_s, u"b"_s, u"d"_s});
         QTRY_COMPARE(resolver.invalidated.size(), 2);
         QVERIFY(!offline.find(u"d"_s));
         upstream.status = 206;

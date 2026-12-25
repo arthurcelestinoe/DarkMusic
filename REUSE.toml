@@ -3,7 +3,7 @@ version = 1
 # Files that cannot carry an SPDX header of their own. Everything else has one.
 
 [[annotations]]
-path = ["**.md", "src/providers/innertube/clients.json", "data/darkmusic.svg"]
+path = ["**.md", "src/providers/innertube/clients.json", "data/darkmusic.svg", "packaging/debian/**"]
 SPDX-FileCopyrightText = "2026 Arthur Celestino"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 

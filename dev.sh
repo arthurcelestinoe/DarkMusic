@@ -15,6 +15,9 @@
 #   ./dev.sh android-setup    one-time Craft bootstrap and dependency build
 #   ./dev.sh apk              build the APK into build-android/
 #   ./dev.sh android-shell    shell with the Craft environment loaded
+#   ./dev.sh package <kind> [image]
+#                             build a release package into dist/, as CI does:
+#                             deb (ubuntu:26.04), rpm (fedora:44), arch, appimage
 #
 # The project is mounted at the same path as on the host, so build/compile_commands.json
 # stays valid for a host-side clangd/IDE. Wayland, PipeWire/Pulse and the GPU are passed
@@ -84,6 +87,29 @@ android() {
     podman run "${args[@]}" "$ANDROID_IMAGE" "$@"
 }
 
+# Release packages, built by the same scripts as .github/workflows/release.yml.
+package() {
+    local kind="${1:-}" image="${2:-}" script extra=()
+    case "$kind" in
+        deb)      script=packaging/debian/build-deb.sh;  image="docker.io/library/${image:-ubuntu:26.04}" ;;
+        rpm)      script=packaging/rpm/build-rpm.sh;     image="${image:-registry.fedoraproject.org/fedora:44}" ;;
+        arch)     script=packaging/arch/build-arch.sh;   image="${image:-docker.io/library/archlinux:base-devel}" ;;
+        appimage) script=packaging/appimage/build-appimage.sh
+                  image="${image:-invent-registry.kde.org/sysadmin/ci-images/craft-appimage-alma9:latest}"
+                  extra=(-v darkmusic-craft-appimage:/craft -e APPIMAGE_EXTRACT_AND_RUN=1) ;;
+        *) echo "uso: $0 package {deb|rpm|arch|appimage} [image]" >&2; exit 1 ;;
+    esac
+    # -j4: a full-parallel build has frozen this machine before.
+    # A host AppArmor profile for /usr/bin/curl (AppArmor 5 ships one) also
+    # confines the curl of a rootless container, and does not let it read the
+    # certificates of AlmaLinux (/etc/pki): run it from another path there.
+    local prepare="if [ -f /etc/almalinux-release ] && [ ! -L /usr/bin/curl ]; then
+        mv /usr/bin/curl /usr/local/bin/curl && ln -s /usr/local/bin/curl /usr/bin/curl; fi"
+    podman run --rm --init --security-opt label=disable -v "$ROOT:$ROOT" -w "$ROOT" \
+        -e JOBS=4 -e DEB_BUILD_OPTIONS=parallel=4 "${extra[@]}" "$image" \
+        bash -c "$prepare; exec bash $ROOT/$script"
+}
+
 cmd="${1:-shell}"
 shift || true
 case "$cmd" in
@@ -95,5 +121,6 @@ case "$cmd" in
     android-setup) android bash "$ROOT/packaging/android/setup.sh" ;;
     apk)           android bash "$ROOT/packaging/android/build-apk.sh" ;;
     android-shell) android bash --rcfile "$ROOT/packaging/android/craftrc" ;;
-    *) echo "uso: $0 {image|shell|build|test|run <cmd...>|android-setup|apk|android-shell}" >&2; exit 1 ;;
+    package)       package "$@" ;;
+    *) echo "uso: $0 {image|shell|build|test|run <cmd...>|android-setup|apk|android-shell|package <kind> [image]}" >&2; exit 1 ;;
 esac

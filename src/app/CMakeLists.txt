@@ -127,7 +127,9 @@ if(ANDROID)
     )
     # The manifest carries the app id and version: generate it, then hand the
     # generated directory (manifest + resources) to androiddeployqt.
-    set(DARKMUSIC_VERSION_CODE 1) # bump on every release
+    # Android only installs a higher version code over an older one: derive it
+    # from the version (0.1.0 -> 1000, 1.2.3 -> 1002003), so a release raises it.
+    math(EXPR DARKMUSIC_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 1000000 + ${PROJECT_VERSION_MINOR} * 1000 + ${PROJECT_VERSION_PATCH}")
     set(android_dir ${CMAKE_BINARY_DIR}/android)
     configure_file(${CMAKE_SOURCE_DIR}/android/AndroidManifest.xml.in ${android_dir}/AndroidManifest.xml @ONLY)
     file(COPY ${CMAKE_SOURCE_DIR}/android/res ${CMAKE_SOURCE_DIR}/android/src DESTINATION ${android_dir})
@@ -137,6 +139,6 @@ else()
     target_link_libraries(darkmusic PRIVATE Qt6::Widgets)
 endif()
 
-target_compile_definitions(darkmusic PRIVATE DARKMUSIC_APP_ID="${DARKMUSIC_APP_ID}")
+target_compile_definitions(darkmusic PRIVATE DARKMUSIC_APP_ID="${DARKMUSIC_APP_ID}" DARKMUSIC_VERSION="${PROJECT_VERSION}")
 set_target_properties(darkmusic PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 install(TARGETS darkmusic DESTINATION ${KDE_INSTALL_BINDIR})
