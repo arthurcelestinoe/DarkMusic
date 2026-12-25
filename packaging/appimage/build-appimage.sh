@@ -23,23 +23,20 @@ set +u
 source /opt/rh/gcc-toolset-14/enable
 set -u
 
+source "$SRC/packaging/kde-mirrors.sh"
+
 mkdir -p "$WORK"
 cd "$WORK"
-for repo in packaging/craftmaster sysadmin/craft-ci; do
-    dir=$(basename "$repo")
-    if [[ -d "$dir/.git" ]]; then
-        git -C "$dir" pull --ff-only -q
-    else
-        git clone -q --depth=1 "https://invent.kde.org/$repo.git" "$dir"
-    fi
-done
+if [[ -d craftmaster/.git ]]; then
+    git -C craftmaster pull --ff-only -q
+else
+    git clone -q --depth=1 https://invent.kde.org/packaging/craftmaster.git craftmaster
+fi
 
-# Our blueprint, and no code signing: that is KDE's own service.
+# Our blueprint, and where Craft keeps its downloads.
 cat > override.ini <<INI
 [GeneralSettings]
 Blueprints/Locations = $SRC/packaging/craft
-CodeSigning/Enabled = False
-ContinuousIntegration/UpdateRepository = False
 ${JOBS:+Compile/Jobs = $JOBS}
 
 [$TARGET]
@@ -47,7 +44,7 @@ Paths/DownloadDir = $WORK/downloads
 INI
 
 craftmaster() {
-    python3.11 craftmaster/CraftMaster.py --config craft-ci/qt6/CraftConfig.ini \
+    python3.11 craftmaster/CraftMaster.py --config "$SRC/packaging/appimage/CraftConfig.ini" \
         --config-override override.ini --targets "$TARGET" "$@"
 }
 

@@ -9,10 +9,15 @@ set -euo pipefail
 CRAFT_ROOT=/home/user/CraftRoot
 BLUEPRINTS="$DARKMUSIC_SRC/packaging/craft"
 
+source "$DARKMUSIC_SRC/packaging/kde-mirrors.sh"
+
 if [[ ! -f "$CRAFT_ROOT/craft/craftenv.sh" ]]; then
     echo ">> Bootstrapping Craft (android-clang-arm64, MinSizeRel)"
-    curl -sSfL -o /tmp/CraftBootstrap.py https://invent.kde.org/packaging/craft/-/raw/master/setup/CraftBootstrap.py
-    python3 /tmp/CraftBootstrap.py --prefix "$CRAFT_ROOT" --use-defaults
+    # Cloned with git, which kde-mirrors.sh can redirect: the bootstrap
+    # script would download it from invent.kde.org itself.
+    rm -rf /tmp/craft-src
+    git clone -q --depth=1 https://invent.kde.org/packaging/craft.git /tmp/craft-src
+    python3 /tmp/craft-src/setup/CraftBootstrap.py --prefix "$CRAFT_ROOT" --use-defaults --localDev /tmp/craft-src
 fi
 
 # craftenv.sh reads unset variables: relax -u while sourcing it.

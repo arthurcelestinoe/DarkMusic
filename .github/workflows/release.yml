@@ -28,6 +28,17 @@ on:
 
 permissions:
   contents: read
+  packages: read
+
+# invent.kde.org answers 403 to GitHub's runners: KDE's repositories come from
+# their GitHub mirrors (packaging/kde-mirrors.sh), and KDE's two build images
+# from copies in this account's registry, made from a machine that can reach
+# KDE (see AGENTS.md, "Packaging and releases"). Until the repository variable
+# KDE_IMAGES_ON_GHCR is "true", the AppImage and APK jobs are skipped.
+env:
+  DARKMUSIC_KDE_MIRRORS: 1
+  APPIMAGE_IMAGE: ghcr.io/arthurcelestinoe/craft-appimage-alma9:latest
+  ANDROID_IMAGE: ghcr.io/arthurcelestinoe/android-qt611:latest
 
 concurrency:
   group: release-${{ github.ref }}
@@ -93,7 +104,7 @@ jobs:
           - registry.opensuse.org/opensuse/leap:16.0
           - registry.opensuse.org/opensuse/tumbleweed
     steps:
-      - run: if command -v zypper; then zypper --non-interactive install -y git tar gzip; else dnf install -y git; fi
+      - run: if command -v zypper; then zypper --non-interactive install -y --force-resolution git tar gzip; else dnf install -y git; fi
       - uses: actions/checkout@v7
       - run: bash packaging/rpm/build-rpm.sh
       - uses: actions/upload-artifact@v7
@@ -122,6 +133,7 @@ jobs:
   appimage:
     name: AppImage
     needs: version
+    if: vars.KDE_IMAGES_ON_GHCR == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Make room for Craft
@@ -132,12 +144,13 @@ jobs:
           path: ${{ runner.temp }}/craft/downloads
           key: craft-appimage-${{ hashFiles('packaging/craft/**') }}
           restore-keys: craft-appimage-
+      - name: Log in to the image registry
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build with Craft
         run: |
           docker run --rm -v "$PWD:$PWD" -w "$PWD" -v "$RUNNER_TEMP/craft:/craft" \
-            -e APPIMAGE_EXTRACT_AND_RUN=1 \
-            invent-registry.kde.org/sysadmin/ci-images/craft-appimage-alma9:latest \
-            bash packaging/appimage/build-appimage.sh
+            -e APPIMAGE_EXTRACT_AND_RUN=1 -e DARKMUSIC_KDE_MIRRORS \
+            "$APPIMAGE_IMAGE" bash packaging/appimage/build-appimage.sh
           sudo chown -R "$(id -u):$(id -g)" dist "$RUNNER_TEMP/craft/downloads"
       - uses: actions/upload-artifact@v7
         with:
@@ -148,6 +161,7 @@ jobs:
   android:
     name: Android APK
     needs: version
+    if: vars.KDE_IMAGES_ON_GHCR == 'true'
     runs-on: ubuntu-latest
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
@@ -167,6 +181,8 @@ jobs:
           else
             echo "::warning::No ANDROID_KEYSTORE secret: the APK is signed with a debug key."
           fi
+      - name: Log in to the image registry
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build with Craft
         env:
           DARKMUSIC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -181,8 +197,8 @@ jobs:
           # The image builds as its own user: let it write into the checkout.
           chmod -R a+rwX .
           docker run --rm -v "$PWD:$PWD" -w "$PWD" -v "$RUNNER_TEMP/keys:/keys:ro" \
-            -e DARKMUSIC_SRC="$PWD" "${keystore[@]}" \
-            invent-registry.kde.org/sysadmin/ci-images/android-qt611:latest \
+            -e DARKMUSIC_SRC="$PWD" -e DARKMUSIC_KDE_MIRRORS "${keystore[@]}" \
+            "$ANDROID_IMAGE" \
             bash -c 'bash packaging/android/setup.sh && bash packaging/android/build-apk.sh'
       - uses: actions/upload-artifact@v7
         with:
@@ -192,7 +208,9 @@ jobs:
 
   release:
     name: Draft the release
-    if: github.ref_type == 'tag'
+    # A skipped job (AppImage and APK without the GHCR images) does not hold the
+    # release back: those files are then built locally and attached by hand.
+    if: github.ref_type == 'tag' && !cancelled() && !contains(needs.*.result, 'failure')
     needs: [version, deb, rpm, arch, appimage, android]
     runs-on: ubuntu-latest
     permissions:

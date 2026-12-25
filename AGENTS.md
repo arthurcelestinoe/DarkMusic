@@ -101,6 +101,29 @@ the same scripts.
   Then tag `vX.Y.Z` and push the tag. CI checks that the three agree, builds every
   package and drafts a GitHub release with them, for the maintainer to publish.
   Running the workflow by hand builds the packages without a release.
+- **invent.kde.org refuses GitHub's runners** (HTTP 403). In CI, git fetches
+  KDE's repositories from their GitHub mirrors (`packaging/kde-mirrors.sh`,
+  enabled by `DARKMUSIC_KDE_MIRRORS=1`), the AppImage uses our own
+  `packaging/appimage/CraftConfig.ini` instead of KDE's `craft-ci`, and KDE's
+  two build images come from private copies in this account's GHCR. Refresh
+  those copies from a machine that reaches KDE when KDE updates them (e.g. a
+  new Qt), and keep them private: the Android image contains Google's SDK,
+  whose license does not allow redistributing it.
+  ```sh
+  podman login ghcr.io -u arthurcelestinoe   # a token with write:packages
+  for img in craft-appimage-alma9 android-qt611; do
+      podman pull "invent-registry.kde.org/sysadmin/ci-images/$img:latest"
+      podman push "invent-registry.kde.org/sysadmin/ci-images/$img:latest" "docker://ghcr.io/arthurcelestinoe/$img:latest"
+  done
+  ```
+  Until those copies exist, set nothing: the AppImage and APK jobs are skipped
+  and the release is drafted without them. Once they do, set the repository
+  variable `KDE_IMAGES_ON_GHCR` to `true` (Settings › Secrets and variables ›
+  Actions › Variables).
+- **Building the AppImage and APK locally** for a release: `./dev.sh package appimage`,
+  and `./dev.sh apk` with `DARKMUSIC_KEYSTORE` (the keystore's path),
+  `DARKMUSIC_KEYSTORE_PASSWORD`, `DARKMUSIC_KEY_ALIAS` and `DARKMUSIC_KEY_PASSWORD`
+  in the environment, which gives `build-android/DarkMusic-<version>-arm64.apk`.
 - **The APK's release key** comes from the `ANDROID_KEYSTORE*` secrets (see the
   workflow). A tag without them fails rather than publish a debug-signed APK.
 - **Minimum versions:** Qt 6.9 (`SafeArea`). Debian 13 has 6.8, so it gets the

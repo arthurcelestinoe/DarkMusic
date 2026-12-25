@@ -83,6 +83,13 @@ android() {
         -v "$ROOT:$ROOT" -w "$ROOT"
         -e DARKMUSIC_SRC="$ROOT"
     )
+    # Release signing for `apk`: DARKMUSIC_KEYSTORE is a path on the host, and
+    # the passwords pass through the environment, never the command line.
+    if [[ -n "${DARKMUSIC_KEYSTORE:-}" ]]; then
+        args+=(-v "$(realpath "$DARKMUSIC_KEYSTORE"):/keys/release.keystore:ro"
+               -e DARKMUSIC_KEYSTORE=/keys/release.keystore
+               -e DARKMUSIC_KEYSTORE_PASSWORD -e DARKMUSIC_KEY_ALIAS -e DARKMUSIC_KEY_PASSWORD)
+    fi
     [[ -t 0 && -t 1 ]] && args+=(-it)
     podman run "${args[@]}" "$ANDROID_IMAGE" "$@"
 }

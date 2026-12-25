@@ -11,9 +11,10 @@ OUT="$SRC/dist"
 
 if command -v zypper >/dev/null; then
     zypper --non-interactive refresh
-    zypper --non-interactive install -y rpm-build git tar gzip
-    # zypper cannot install a spec's build requirements on its own.
-    pkg_install() { zypper --non-interactive install -y "$@"; }
+    # --force-resolution: Tumbleweed's image has busybox replacements (e.g.
+    # busybox-gawk) that conflict with the real tools rpm-build needs; take those.
+    pkg_install() { zypper --non-interactive install -y --force-resolution "$@"; }
+    pkg_install rpm-build git tar gzip
 else
     dnf install -y rpm-build git tar gzip 'dnf-command(builddep)'
 fi
