@@ -91,6 +91,10 @@ build/bin/darkmusic-cli resolve <videoId>
 [AGENTS.md](AGENTS.md) describes the architecture, the code conventions and the
 known pitfalls. It is written for both people and AI coding agents.
 
+Development happens on the `dev` branch: open pull requests against it.
+Fixes for the latest release go to the `patch` branch, where they are tested
+before they reach `master`, which holds the latest release.
+
 ## Credits
 
 The [NPP-exe fork of Harmony Music](https://github.com/NPP-exe/Harmony-Music)

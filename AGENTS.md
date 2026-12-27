@@ -82,6 +82,29 @@ podman run --rm --userns=keep-id --security-opt label=disable --device /dev/bus/
 - Leave the device as you found it, e.g. restore `cmd uimode night` and stop
   playback.
 
+## Branches
+
+| Branch | Holds | Takes |
+|---|---|---|
+| `master` | The latest release, and only what was tested on `patch` | Only `patch`, fast-forwarded |
+| `patch` | Fixes for the latest release, being tested | Fixes for the released version |
+| `dev` | The next version | Everything else |
+
+- **A fix for the released version** goes on `patch`, never on `dev`: from
+  `dev` it could not reach a patch release without the next version's work.
+  Test it with CI and with packages: run the Release workflow by hand on
+  `patch` (it builds every package without a release).
+- **A patch release:** on `patch`, set the patch version (e.g. 0.1.1) in the
+  three places listed under "Making a release" below, so the tested build is
+  the released one. Then
+  `git switch master && git merge --ff-only patch`. If that refuses, `master`
+  changed outside `patch`: find out why before going on. Tag `master`
+  (`vX.Y.Z`), and merge `master` into `dev`.
+- **The next version:** merge `dev` into `master`, then tag `master`. Recreate
+  `patch` from it: `git branch -f patch master`.
+- Tags are made on `master` only.
+- Check which branch you are on before starting work.
+
 ## Packaging and releases
 
 Each package has a script in `packaging/` that runs inside a container of its
