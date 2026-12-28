@@ -38,7 +38,9 @@ NetworkMonitor::NetworkMonitor(QObject *parent)
             m_settle.start();
         }
     });
-    if (info->supports(QNetworkInformation::Feature::Metered)) {
+    // Android's backend tracks it, but up to Qt 6.11.2 does not say so
+    // (QTBUG-148810, fixed by qtbase 35e0ebb5fa): ask it all the same.
+    if (info->supports(QNetworkInformation::Feature::Metered) || info->backendName() == QLatin1String("android")) {
         m_metered = info->isMetered();
         connect(info, &QNetworkInformation::isMeteredChanged, this, [this](bool metered) {
             if (metered != m_metered) {

@@ -23,6 +23,8 @@ add_executable(darkmusic
     CatalogListModel.cpp
     CatalogSearchModel.h
     CatalogSearchModel.cpp
+    EnglishOnly.h
+    EnglishOnly.cpp
     LyricsModel.h
     LyricsModel.cpp
     MediaControlsBridge.h
@@ -144,6 +146,8 @@ if(ANDROID)
         open-link-symbolic
         applications-development-symbolic
         mail-sent
+        arrow-up
+        arrow-down
     )
     # The manifest carries the app id and version: generate it, then hand the
     # generated directory (manifest + resources) to androiddeployqt.

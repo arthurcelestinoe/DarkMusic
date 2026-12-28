@@ -5,6 +5,7 @@
 // This is the only place that knows which backend implementations are used.
 
 #include "AppContext.h"
+#include "EnglishOnly.h"
 #include "MediaControlsBridge.h"
 #include "SearchModel.h"
 #include "Settings.h"
@@ -67,6 +68,9 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     }
 #endif
     KLocalizedString::setApplicationDomain("darkmusic");
+    // Not translated yet: see EnglishOnly. (KI18n, for libraries that use it.)
+    KLocalizedString::setLanguages({u"en"_s});
+    EnglishOnly englishOnly;
 
     KAboutData about(u"darkmusic"_s,
                      i18n("DarkMusic"),

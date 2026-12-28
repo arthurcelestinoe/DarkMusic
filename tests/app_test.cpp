@@ -5,6 +5,7 @@
 
 #include "FakeAudio.h"
 #include "app/AppContext.h"
+#include "app/EnglishOnly.h"
 #include "app/MediaControlsBridge.h"
 #include "app/LyricsModel.h"
 #include "app/PlaylistManager.h"
@@ -878,6 +879,35 @@ private Q_SLOTS:
         QVERIFY(!Qt::mightBeRichText(shown));
         QCOMPARE(QString(shown).remove(QChar(0x2060)), text); // looks the same
         QCOMPARE(AppContext::plain(u"Simon & Garfunkel"_s), u"Simon & Garfunkel"_s);
+    }
+
+    void speaksOnlyEnglish()
+    {
+        struct Portuguese : QTranslator {
+            QString translate(const char *, const char *sourceText, const char *, int) const override
+            {
+                return QByteArrayView(sourceText) == "About" ? u"Sobre"_s : QString();
+            }
+            bool isEmpty() const override
+            {
+                return false;
+            }
+        };
+        Portuguese before;
+        QCoreApplication::installTranslator(&before);
+        QCOMPARE(QCoreApplication::translate("Kirigami", "About"), u"Sobre"_s);
+        {
+            EnglishOnly english;
+            QCOMPARE(QCoreApplication::translate("Kirigami", "About"), u"About"_s);
+            // A library loaded later puts its own on top: English still.
+            Portuguese after;
+            QCoreApplication::installTranslator(&after);
+            QCOMPARE(QCoreApplication::translate("Kirigami", "About"), u"About"_s);
+            QCOMPARE(QCoreApplication::translate("Kirigami", "%n songs", nullptr, 3), u"3 songs"_s);
+            QCoreApplication::removeTranslator(&after);
+        }
+        QCOMPARE(QCoreApplication::translate("Kirigami", "About"), u"Sobre"_s);
+        QCoreApplication::removeTranslator(&before);
     }
 
     void keepsSettings()

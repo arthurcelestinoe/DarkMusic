@@ -299,6 +299,15 @@ one of them, and do not start one unasked.
   30 KB/s. Android's MediaPlayer sends no `Range` header from position 0, so
   `PlayerResponse.cpp` puts `range=0-` in the URL. Test speed without a `Range`
   header (`curl` with one is always fast).
+- **English only, for now:** KDE Frameworks and Kirigami bring their own
+  translations, which mixed languages on a page (the About page came out in
+  Portuguese). `EnglishOnly` (`src/app/EnglishOnly.h`) keeps every string in
+  English. Remove it when DarkMusic gets translated.
+- **Metered networks on Android:** up to Qt 6.11.2 the backend does not list
+  `Feature::Metered` (QTBUG-148810), though `isMetered()` works.
+  `NetworkMonitor` asks it anyway. The value arrives a moment after start-up.
+- **Icons of the QQC2 style on Android:** the `org.kde.breeze` style uses icons
+  as well (`arrow-up`, `arrow-down` in a SpinBox), and they need packaging too.
 - **Seeking in WebM on Android** reads the file up to the target:
   `MatroskaExtractor` only uses the index of files with video. It is quick
   only as long as the download is.
