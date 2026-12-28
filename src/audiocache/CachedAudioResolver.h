@@ -23,6 +23,8 @@ public:
     CachedAudioResolver(StreamResolver *inner, AudioCache *cache, AudioProxy *proxy, OfflineAudio *offline = nullptr, QObject *parent = nullptr);
 
     QFuture<Result<StreamManifest>> resolve(const QString &videoId) override;
+    //! The stream it downloads into the cache. Tracks already there stay as they are.
+    void setQuality(StreamManifest::Quality quality) { m_quality = quality; }
     //! Also drops the saved audio (cached or offline, which is downloaded
     //! again): the player could not play it.
     void invalidate(const QString &videoId) override;
@@ -33,6 +35,7 @@ private:
     AudioCache *m_cache;
     AudioProxy *m_proxy;
     OfflineAudio *m_offline;
+    StreamManifest::Quality m_quality = StreamManifest::Quality::High;
 };
 
 } // namespace DarkMusic

@@ -18,6 +18,27 @@ Kirigami.ScrollablePage {
     Kirigami.FormLayout {
         Kirigami.Separator {
             Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Playback")
+        }
+
+        Controls.ComboBox {
+            Kirigami.FormData.label: i18n("Audio quality:")
+            model: [i18n("High"), i18n("Low")]
+            currentIndex: App.settings.lowAudioQuality ? 1 : 0
+            onActivated: index => App.settings.lowAudioQuality = index === 1
+        }
+        Controls.Label {
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 20
+            wrapMode: Text.WordWrap
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+            text: i18n("Low uses about a third of the data. It applies to songs downloaded from now on: those already kept or offline stay as they are.")
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
             Kirigami.FormData.label: i18n("Storage")
         }
 

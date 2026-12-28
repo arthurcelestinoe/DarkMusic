@@ -35,7 +35,7 @@ QFuture<Result<StreamManifest>> CachedAudioResolver::resolve(const QString &vide
         if (!result || !m_cache->accepts(videoId)) {
             return result;
         }
-        auto stream = result->pick(StreamManifest::Quality::High);
+        auto stream = result->pick(m_quality);
         if (!stream) {
             return result;
         }

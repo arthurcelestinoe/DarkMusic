@@ -67,6 +67,8 @@ public:
     //! Before trying again what failed, the first time; it grows while
     //! nothing succeeds. Shortened by tests.
     void setRetryDelay(int ms);
+    //! For downloads from now on: tracks already offline stay as they are.
+    void setQuality(StreamManifest::Quality quality) { m_quality = quality; }
     //! Bytes free where the files go. Replaced by tests.
     void setFreeSpace(std::function<qint64()> freeSpace) { m_freeSpace = std::move(freeSpace); }
 
@@ -99,6 +101,7 @@ private:
     std::function<qint64()> m_freeSpace;
     bool m_outOfSpace = false;
     bool m_held = false;
+    StreamManifest::Quality m_quality = StreamManifest::Quality::High;
     QTimer m_spaceCheck;
 
     // The download under way, if any.

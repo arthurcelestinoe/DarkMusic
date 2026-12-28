@@ -211,7 +211,7 @@ void Player::resolve(Deck &deck, quint64 request, int attempt)
         if (request != deck.request) {
             return; // the deck was given something else meanwhile
         }
-        const auto stream = manifest ? manifest->pick(StreamManifest::Quality::High) : std::nullopt;
+        const auto stream = manifest ? manifest->pick(m_quality) : std::nullopt;
         if (!stream && attempt < ResolveAttempts) {
             // Stays Loading meanwhile; another play() or stop() cancels it.
             QTimer::singleShot(m_retryDelayMs * attempt, this, [this, &deck, request, attempt] {

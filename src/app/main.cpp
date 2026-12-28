@@ -170,6 +170,15 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
         offlineAudio.setHeld(userSettings.offlineUnmeteredOnly() && networkMonitor.isMetered());
     };
     holdOffline();
+    const auto applyQuality = [&] {
+        const auto quality = userSettings.audioQuality();
+        innerTube.setQuality(quality);
+        resolver.setQuality(quality);
+        offlineAudio.setQuality(quality);
+        player.setQuality(quality);
+    };
+    applyQuality();
+    QObject::connect(&userSettings, &Settings::audioQualityChanged, &player, applyQuality);
     QObject::connect(&networkMonitor, &Platform::NetworkMonitor::meteredChanged, &offlineAudio, holdOffline);
     QObject::connect(&userSettings, &Settings::offlineUnmeteredOnlyChanged, &offlineAudio, holdOffline);
     // Synced lyrics from LRCLIB; YouTube Music knows plain ones of more songs.

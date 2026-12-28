@@ -72,6 +72,8 @@ public:
     //! The wait before the second attempt to resolve a track; each later
     //! attempt waits once more as long.
     void setResolveRetryDelay(int ms) { m_retryDelayMs = ms; }
+    //! For tracks resolved from now on.
+    void setQuality(StreamManifest::Quality quality) { m_quality = quality; }
 
 Q_SIGNALS:
     void stateChanged();
@@ -123,6 +125,7 @@ private:
     QString m_error;
     quint64 m_plays = 0; //!< counts play() and stop(), to notice one made by a listener
     int m_retryDelayMs = 3'000;
+    StreamManifest::Quality m_quality = StreamManifest::Quality::High;
     QElapsedTimer m_resolveFailed; //!< since the active track could not be resolved
     bool m_retried = false; //!< one fresh resolve allowed after a playback error
     bool m_started = false;

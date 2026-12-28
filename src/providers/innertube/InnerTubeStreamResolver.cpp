@@ -190,7 +190,7 @@ void InnerTubeStreamResolver::requestPlayer(const QString &videoId,
 // so ask for the last two bytes of the stream we'd actually play.
 void InnerTubeStreamResolver::probe(StreamManifest manifest, const ClientProfile &profile, std::shared_ptr<Promise> promise)
 {
-    const AudioStream stream = manifest.pick(StreamManifest::Quality::High).value_or(manifest.audio.last());
+    const AudioStream stream = manifest.pick(m_quality).value_or(manifest.audio.last());
     // Length unknown: look past the first MiB instead.
     const bool knownLength = stream.contentLength > 2;
     const qint64 end = knownLength ? stream.contentLength - 1 : (1 << 20) + 1;

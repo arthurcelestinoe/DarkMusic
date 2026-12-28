@@ -267,7 +267,7 @@ void OfflineAudio::next()
             if (request != m_request || m_current != id) {
                 return; // no longer wanted, or the network was reset meanwhile
             }
-            const auto stream = manifest ? manifest->pick(StreamManifest::Quality::High) : std::nullopt;
+            const auto stream = manifest ? manifest->pick(m_quality) : std::nullopt;
             if (!stream) {
                 giveUp(id);
                 return;

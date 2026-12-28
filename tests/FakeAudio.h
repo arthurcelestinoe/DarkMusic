@@ -44,6 +44,7 @@ public:
     using Answer = Result<StreamManifest>;
 
     QHash<QString, QUrl> urls;
+    QHash<QString, QUrl> lowUrls; //!< a stream of low quality as well
     QStringList resolved;
     QStringList invalidated;
     QStringList invalidatedAudio; //!< also in invalidated
@@ -94,6 +95,11 @@ public:
             s.codec = AudioStream::Codec::Opus;
             s.url = urls.value(id);
             m.audio = {s};
+            if (lowUrls.contains(id)) {
+                s.itag = 249;
+                s.url = lowUrls.value(id);
+                m.audio.append(s);
+            }
             promise->addResult(Answer(m));
             promise->finish();
         }

@@ -32,6 +32,8 @@ public:
     //! a change of network: the old connections may hang, and with HTTP/2 one
     //! connection carries every request to the host.
     void setNetwork(QNetworkAccessManager *network);
+    //! The stream the probe asks for: the one that will be played.
+    void setQuality(StreamManifest::Quality quality) { m_quality = quality; }
 
     //! Uses a single profile, without fallback. Used for diagnostics.
     QFuture<Result<StreamManifest>> resolveWith(const QString &videoId, const ClientProfile &profile);
@@ -51,6 +53,7 @@ private:
     void probe(StreamManifest manifest, const ClientProfile &profile, std::shared_ptr<Promise> promise);
 
     QNetworkAccessManager *m_network;
+    StreamManifest::Quality m_quality = StreamManifest::Quality::High;
     VisitorData *m_visitorData;
     QList<ClientProfile> m_profiles;
 };

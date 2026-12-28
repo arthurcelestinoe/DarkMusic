@@ -12,6 +12,8 @@ using namespace DarkMusic;
 
 static const auto AudioCacheTracksKey = u"audioCache.tracks"_s;
 static const auto OfflineUnmeteredOnlyKey = u"offline.unmeteredOnly"_s;
+// A word rather than a flag, should more qualities come.
+static const auto AudioQualityKey = u"audio.quality"_s;
 
 Settings::Settings(KeyValueStore *store, QObject *parent)
     : QObject(parent)
@@ -19,6 +21,7 @@ Settings::Settings(KeyValueStore *store, QObject *parent)
     , m_audioCacheTracks(readInt(AudioCacheTracksKey, DefaultAudioCacheTracks, 0, MaxAudioCacheTracks))
     // Off by default: so far offline playlists download on any network.
     , m_offlineUnmeteredOnly(readInt(OfflineUnmeteredOnlyKey, 0, 0, 1) == 1)
+    , m_audioQuality(store->value(AudioQualityKey) == u"low"_s ? DarkMusic::StreamManifest::Quality::Low : DarkMusic::StreamManifest::Quality::High)
 {
 }
 
@@ -48,4 +51,14 @@ void Settings::setOfflineUnmeteredOnly(bool only)
     m_offlineUnmeteredOnly = only;
     m_store->setValue(OfflineUnmeteredOnlyKey, only ? u"1"_s : u"0"_s);
     Q_EMIT offlineUnmeteredOnlyChanged();
+}
+
+void Settings::setLowAudioQuality(bool low)
+{
+    if (low == lowAudioQuality()) {
+        return;
+    }
+    m_audioQuality = low ? DarkMusic::StreamManifest::Quality::Low : DarkMusic::StreamManifest::Quality::High;
+    m_store->setValue(AudioQualityKey, low ? u"low"_s : u"high"_s);
+    Q_EMIT audioQualityChanged();
 }

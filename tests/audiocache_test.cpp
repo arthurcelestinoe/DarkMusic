@@ -421,6 +421,45 @@ private Q_SLOTS:
         QCOMPARE(direct->audio.first().url, upstream.url());
     }
 
+    void downloadsTheQualityChosen()
+    {
+        QTemporaryDir dir;
+        Upstream high;
+        high.content = noise(200'000);
+        Upstream low;
+        low.content = noise(50'000);
+        FakeResolver inner;
+        inner.urls = {{u"a"_s, high.url()}, {u"b"_s, high.url()}};
+        inner.lowUrls = {{u"a"_s, low.url()}, {u"b"_s, low.url()}};
+
+        OfflineAudio offline(dir.filePath(u"offline"_s), &inner);
+        offline.setWanted({u"a"_s});
+        QTRY_VERIFY(offline.find(u"a"_s));
+        QVERIFY(contents(*offline.find(u"a"_s)) == high.content);
+        offline.setQuality(StreamManifest::Quality::Low);
+        offline.setWanted({u"a"_s, u"b"_s});
+        QTRY_VERIFY(offline.find(u"b"_s));
+        QVERIFY(contents(*offline.find(u"b"_s)) == low.content);
+        QVERIFY(contents(*offline.find(u"a"_s)) == high.content); // kept as it was
+
+        // The cache is filled with the quality chosen, through the proxy.
+        AudioCache cache(dir.filePath(u"cache"_s));
+        AudioProxy proxy;
+        CachedAudioResolver resolver(&inner, &cache, &proxy);
+        resolver.setQuality(StreamManifest::Quality::Low);
+        const auto manifest = resolver.resolve(u"a"_s).result();
+        QCOMPARE(manifest->audio.size(), 1);
+        QCOMPARE(manifest->audio.first().itag, 249);
+        QNetworkAccessManager network;
+        QNetworkReply *reply = network.get(QNetworkRequest(manifest->audio.first().url));
+        QTRY_VERIFY(reply->isFinished());
+        QVERIFY(reply->readAll() == low.content);
+        cache.notePlayed(u"a"_s);
+        QTRY_VERIFY(cache.find(u"a"_s));
+        QVERIFY(contents(*cache.find(u"a"_s)) == low.content);
+        delete reply;
+    }
+
     void keepsTracksOffline()
     {
         QTemporaryDir dir;

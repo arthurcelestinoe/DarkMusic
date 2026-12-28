@@ -935,6 +935,17 @@ private Q_SLOTS:
             QCOMPARE(changed.count(), 1);
         }
         QVERIFY(Settings(&store).offlineUnmeteredOnly());
+        {
+            Settings settings(&store);
+            QCOMPARE(settings.audioQuality(), StreamManifest::Quality::High);
+            QSignalSpy changed(&settings, &Settings::audioQualityChanged);
+            settings.setLowAudioQuality(true);
+            settings.setLowAudioQuality(true);
+            QCOMPARE(changed.count(), 1);
+        }
+        QCOMPARE(Settings(&store).audioQuality(), StreamManifest::Quality::Low);
+        store.setValue(u"audio.quality"_s, u"best"_s);
+        QCOMPARE(Settings(&store).audioQuality(), StreamManifest::Quality::High);
         store.setValue(u"audioCache.tracks"_s, u"junk"_s);
         QCOMPARE(Settings(&store).audioCacheTracks(), Settings::DefaultAudioCacheTracks);
     }
