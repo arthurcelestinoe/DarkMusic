@@ -38,6 +38,17 @@ NetworkMonitor::NetworkMonitor(QObject *parent)
             m_settle.start();
         }
     });
+    if (info->supports(QNetworkInformation::Feature::Metered)) {
+        m_metered = info->isMetered();
+        connect(info, &QNetworkInformation::isMeteredChanged, this, [this](bool metered) {
+            if (metered != m_metered) {
+                m_metered = metered;
+                Q_EMIT meteredChanged();
+            }
+        });
+    } else {
+        qCInfo(lcNetwork) << "the network backend cannot tell metered networks";
+    }
     connect(info, &QNetworkInformation::transportMediumChanged, this, [this](QNetworkInformation::TransportMedium medium) {
         const bool switched = medium != m_medium;
         m_medium = medium;

@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 Arthur Celestino
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import DarkMusic
+
+// The user's choices, which App.settings keeps. Main.qml opens the About page.
+Kirigami.ScrollablePage {
+    id: page
+
+    signal aboutRequested()
+
+    title: i18n("Settings")
+
+    Kirigami.FormLayout {
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Storage")
+        }
+
+        Controls.SpinBox {
+            id: cacheTracks
+            Kirigami.FormData.label: i18n("Songs kept after playing:")
+            from: 0
+            to: App.settings.maxAudioCacheTracks
+            stepSize: 10
+            editable: true
+            value: App.settings.audioCacheTracks
+            onValueModified: App.settings.audioCacheTracks = value
+            Accessible.name: i18n("Songs kept after playing")
+        }
+        Controls.Label {
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 20
+            wrapMode: Text.WordWrap
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+            text: cacheTracks.value === 0
+                ? i18n("Songs are not kept: playing one again downloads it again.")
+                : i18np("The last song played is kept, so playing it again uses no data.",
+                        "The last %1 songs played are kept, so playing them again uses no data.",
+                        cacheTracks.value)
+        }
+
+        Controls.Switch {
+            id: unmeteredOnly
+            Kirigami.FormData.label: i18n("Offline playlists:")
+            text: i18n("Download only on Wi-Fi")
+            checked: App.settings.offlineUnmeteredOnly
+            onToggled: App.settings.offlineUnmeteredOnly = checked
+        }
+        Controls.Label {
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 20
+            wrapMode: Text.WordWrap
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+            text: i18n("Not on mobile data, nor on other networks marked as metered. Songs played lately are still copied, since they are already on the device.")
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("DarkMusic")
+        }
+
+        Controls.Button {
+            text: i18n("About DarkMusic")
+            icon.name: "help-about"
+            onClicked: page.aboutRequested()
+        }
+    }
+}

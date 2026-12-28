@@ -72,6 +72,11 @@ void PlaylistManager::countDownloaded()
         m_outOfSpace = outOfSpace;
         Q_EMIT offlineOutOfSpaceChanged();
     }
+    const bool held = m_offline && m_offline->isHeld();
+    if (held != m_held) {
+        m_held = held;
+        Q_EMIT offlineHeldChanged();
+    }
 }
 
 void PlaylistManager::open(qint64 id)

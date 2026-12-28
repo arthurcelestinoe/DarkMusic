@@ -19,7 +19,7 @@ add_test(NAME storage_test COMMAND storage_test)
 
 # KF6 ColorScheme links to Qt6::Gui, and not every distribution's KF6 finds it.
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui)
-find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS ColorScheme Config)
+find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS ColorScheme Config CoreAddons)
 add_executable(platform_test platform_test.cpp)
 target_link_libraries(platform_test PRIVATE darkmusic_platform KF6::ColorScheme KF6::ConfigCore Qt6::Test)
 add_test(NAME platform_test COMMAND platform_test)
@@ -36,11 +36,12 @@ add_executable(app_test app_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistListModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistManager.cpp
     ${CMAKE_SOURCE_DIR}/src/app/SearchModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/Settings.cpp
     ${CMAKE_SOURCE_DIR}/src/app/SingleInstance.cpp
     ${CMAKE_SOURCE_DIR}/src/app/TrackListModel.cpp
 )
 target_include_directories(app_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(app_test PRIVATE darkmusic_storage darkmusic_playback Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
+target_link_libraries(app_test PRIVATE darkmusic_storage darkmusic_playback KF6::CoreAddons Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
 add_test(NAME app_test COMMAND app_test)
 
 add_executable(playback_test playback_test.cpp)

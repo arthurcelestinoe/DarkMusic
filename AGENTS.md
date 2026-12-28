@@ -228,7 +228,7 @@ one of them, and do not start one unasked.
 
 - [Sync between devices](docs/ideas/device-sync.md)
 - [User settings](docs/ideas/user-settings.md): choices made with a fixed
-  default, to expose once there is a settings page.
+  default, to add to the settings page.
 
 ## Code conventions
 

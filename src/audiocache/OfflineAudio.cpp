@@ -187,6 +187,19 @@ bool OfflineAudio::keep(const QString &videoId)
     return true;
 }
 
+void OfflineAudio::setHeld(bool held)
+{
+    if (held == m_held) {
+        return;
+    }
+    m_held = held;
+    if (held && !m_current.isEmpty()) {
+        stop(); // what it had is let go: a partial file is not resumed
+    }
+    Q_EMIT changed();
+    next();
+}
+
 void OfflineAudio::resetNetwork()
 {
     const bool downloading = m_reply;
@@ -213,17 +226,23 @@ void OfflineAudio::next()
     // Copies from the cache are quick: go on with the next track at once.
     while (m_current.isEmpty()) {
         QString id;
+        std::optional<QString> cached;
         for (const QString &candidate : std::as_const(m_wanted)) {
-            if (!m_failed.contains(candidate) && !find(candidate)) {
+            if (m_failed.contains(candidate) || find(candidate)) {
+                continue;
+            }
+            cached = m_cache ? m_cache->find(candidate) : std::nullopt;
+            if (!m_held || cached) {
                 id = candidate;
                 break;
             }
         }
         if (id.isEmpty()) {
-            setOutOfSpace(false); // nothing more to put anywhere
+            if (!m_held) {
+                setOutOfSpace(false); // nothing more to put anywhere
+            }
             return;
         }
-        const auto cached = m_cache ? m_cache->find(id) : std::nullopt;
         // Waits for room rather than trying track after track, and again a
         // minute later: a full disk does not go away by itself.
         if (!hasRoomFor(cached ? QFileInfo(*cached).size() : 0)) {

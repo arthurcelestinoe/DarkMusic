@@ -22,12 +22,18 @@ class NetworkMonitor : public QObject
 public:
     explicit NetworkMonitor(QObject *parent = nullptr);
 
+    //! The network costs by the byte (mobile data, or one marked so). False
+    //! when the system cannot tell.
+    bool isMetered() const { return m_metered; }
+
 Q_SIGNALS:
     void changed();
+    void meteredChanged();
 
 private:
     QNetworkInformation::Reachability m_reachability = QNetworkInformation::Reachability::Unknown;
     QNetworkInformation::TransportMedium m_medium = QNetworkInformation::TransportMedium::Unknown;
+    bool m_metered = false;
     //! One switch brings several updates (Wi-Fi lost, then mobile data online
     //! and its medium): announce them once.
     QTimer m_settle;

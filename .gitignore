@@ -8,3 +8,5 @@ compile_commands.json
 __pycache__/
 /dist/
 RELATORIO*
+# Plano de trabalho local, só para o mantenedor
+/PLANO-0.2.md

@@ -33,6 +33,8 @@ add_executable(darkmusic
     PlaylistManager.cpp
     SearchModel.h
     SearchModel.cpp
+    Settings.h
+    Settings.cpp
     SingleInstance.h
     SingleInstance.cpp
     TrackListModel.h
@@ -56,6 +58,7 @@ qt_add_qml_module(darkmusic
         qml/LyricsView.qml
         qml/Main.qml
         qml/SearchPage.qml
+        qml/SettingsPage.qml
         qml/NowPlayingPage.qml
         qml/PlayPauseButton.qml
         qml/PlayerBar.qml
@@ -65,6 +68,13 @@ qt_add_qml_module(darkmusic
         qml/TrackDelegate.qml
         qml/TrackMenu.qml
         qml/TrackListPage.qml
+)
+
+# The logo of the About page: on Android there is no icon theme to find it in.
+qt_add_resources(darkmusic app_logo
+    PREFIX /darkmusic
+    BASE ${CMAKE_SOURCE_DIR}/data
+    FILES ${CMAKE_SOURCE_DIR}/data/darkmusic.svg
 )
 
 target_link_libraries(darkmusic PRIVATE
@@ -127,6 +137,13 @@ if(ANDROID)
         download
         view-media-lyrics
         handle-sort
+        settings-configure
+        help-about
+        globe
+        tools-report-bug-symbolic
+        open-link-symbolic
+        applications-development-symbolic
+        mail-sent
     )
     # The manifest carries the app id and version: generate it, then hand the
     # generated directory (manifest + resources) to androiddeployqt.

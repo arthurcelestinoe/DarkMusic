@@ -3,6 +3,8 @@
 
 #include "AppContext.h"
 
+#include <KAboutData>
+
 #include <QQmlEngine>
 #include <QVariantMap>
 
@@ -81,6 +83,11 @@ void AppContext::skipUnplayable()
         playCurrent();
         m_unplayableInARow = inARow;
     }
+}
+
+QVariant AppContext::aboutData()
+{
+    return QVariant::fromValue(KAboutData::applicationData());
 }
 
 void AppContext::setInstance(AppContext *instance)

@@ -8,8 +8,10 @@
 #include "app/MediaControlsBridge.h"
 #include "app/LyricsModel.h"
 #include "app/PlaylistManager.h"
+#include "app/Settings.h"
 #include "app/SingleInstance.h"
 #include "storage/Database.h"
+#include "storage/SqliteKeyValueStore.h"
 #include "storage/SqliteLibrary.h"
 
 #include <QFileInfo>
@@ -211,9 +213,14 @@ private Q_SLOTS:
             QStringList wanted;
             QSet<QString> available;
             bool outOfSpace = false;
+            bool held = false;
             bool isOutOfSpace() const override
             {
                 return outOfSpace;
+            }
+            bool isHeld() const override
+            {
+                return held;
             }
             bool isAvailable(const QString &videoId) const override
             {
@@ -254,6 +261,12 @@ private Q_SLOTS:
         Q_EMIT offline.changed();
         QVERIFY(manager.offlineOutOfSpace());
         offline.outOfSpace = false;
+        Q_EMIT offline.changed();
+        QVERIFY(!manager.offlineHeld());
+        offline.held = true;
+        Q_EMIT offline.changed();
+        QVERIFY(manager.offlineHeld());
+        offline.held = false;
         Q_EMIT offline.changed();
 
         // Added later: wanted too.
@@ -865,6 +878,35 @@ private Q_SLOTS:
         QVERIFY(!Qt::mightBeRichText(shown));
         QCOMPARE(QString(shown).remove(QChar(0x2060)), text); // looks the same
         QCOMPARE(AppContext::plain(u"Simon & Garfunkel"_s), u"Simon & Garfunkel"_s);
+    }
+
+    void keepsSettings()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteKeyValueStore store(db->get());
+        {
+            Settings settings(&store);
+            QCOMPARE(settings.audioCacheTracks(), Settings::DefaultAudioCacheTracks);
+            QSignalSpy changed(&settings, &Settings::audioCacheTracksChanged);
+            settings.setAudioCacheTracks(50);
+            settings.setAudioCacheTracks(50);
+            QCOMPARE(changed.count(), 1);
+            settings.setAudioCacheTracks(100'000);
+            QCOMPARE(settings.audioCacheTracks(), Settings::MaxAudioCacheTracks);
+            settings.setAudioCacheTracks(0); // none: a choice, not "unset"
+        }
+        QCOMPARE(Settings(&store).audioCacheTracks(), 0);
+        {
+            Settings settings(&store);
+            QVERIFY(!settings.offlineUnmeteredOnly()); // as before there was a choice
+            QSignalSpy changed(&settings, &Settings::offlineUnmeteredOnlyChanged);
+            settings.setOfflineUnmeteredOnly(true);
+            QCOMPARE(changed.count(), 1);
+        }
+        QVERIFY(Settings(&store).offlineUnmeteredOnly());
+        store.setValue(u"audioCache.tracks"_s, u"junk"_s);
+        QCOMPARE(Settings(&store).audioCacheTracks(), Settings::DefaultAudioCacheTracks);
     }
 
     void runsOnce()

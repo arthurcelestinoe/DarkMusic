@@ -59,6 +59,10 @@ public:
     void resetNetwork();
 
     bool isOutOfSpace() const override { return m_outOfSpace; }
+    //! Held, nothing is downloaded (the download under way stops), though
+    //! tracks are still copied from the audio cache, which costs no data.
+    void setHeld(bool held);
+    bool isHeld() const override { return m_held; }
 
     //! Before trying again what failed, the first time; it grows while
     //! nothing succeeds. Shortened by tests.
@@ -94,6 +98,7 @@ private:
     int m_retryDelay; //!< the first one
     std::function<qint64()> m_freeSpace;
     bool m_outOfSpace = false;
+    bool m_held = false;
     QTimer m_spaceCheck;
 
     // The download under way, if any.

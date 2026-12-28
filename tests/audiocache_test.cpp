@@ -536,6 +536,40 @@ private Q_SLOTS:
         QVERIFY(!offline.isOutOfSpace());
     }
 
+    void waitsForWifiWhenHeld()
+    {
+        QTemporaryDir dir;
+        Upstream upstream;
+        upstream.content = noise(300'000);
+        upstream.holdAfter = 100'000;
+        AudioCache cache(dir.filePath(u"cache"_s));
+        touch(cache.path(u"c"_s), "played");
+        FakeResolver resolver;
+        resolver.urls[u"a"_s] = upstream.url();
+        OfflineAudio offline(dir.filePath(u"offline"_s), &resolver, &cache);
+        offline.setWanted({u"a"_s, u"c"_s});
+        QTRY_COMPARE(resolver.resolved, QStringList{u"a"_s});
+        QTRY_VERIFY(QFile::exists(dir.filePath(u"offline/a.part"_s)));
+
+        // On mobile data: the download stops; what was played is copied all the same.
+        QSignalSpy changed(&offline, &OfflineAudio::changed);
+        offline.setHeld(true);
+        QVERIFY(offline.isHeld());
+        QVERIFY(changed.count() >= 1);
+        QVERIFY(!QFile::exists(dir.filePath(u"offline/a.part"_s)));
+        QVERIFY(offline.find(u"c"_s));
+        offline.resetNetwork(); // a network change does not start it either
+        QTest::qWait(100);
+        QCOMPARE(resolver.resolved, QStringList{u"a"_s});
+        QVERIFY(!offline.find(u"a"_s));
+
+        // On Wi-Fi again.
+        upstream.holdAfter = -1;
+        offline.setHeld(false);
+        QTRY_VERIFY(offline.find(u"a"_s));
+        QVERIFY(contents(*offline.find(u"a"_s)) == upstream.content);
+    }
+
     void copiesWhatWasPlayedLately()
     {
         QTemporaryDir dir;

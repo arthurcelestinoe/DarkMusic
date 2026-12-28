@@ -22,9 +22,11 @@ public:
     virtual void setWanted(const QStringList &videoIds) = 0;
     //! Downloads wait for room on the device.
     virtual bool isOutOfSpace() const { return false; }
+    //! Downloads wait for a network that is not metered (Wi-Fi), as the user asked.
+    virtual bool isHeld() const { return false; }
 
 Q_SIGNALS:
-    //! A track's audio came or went, or isOutOfSpace() changed.
+    //! A track's audio came or went, or isOutOfSpace() or isHeld() changed.
     void changed();
 };
 

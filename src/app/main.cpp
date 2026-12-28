@@ -7,6 +7,7 @@
 #include "AppContext.h"
 #include "MediaControlsBridge.h"
 #include "SearchModel.h"
+#include "Settings.h"
 #include "SingleInstance.h"
 #include "audiocache/CachedAudioResolver.h"
 #include "audiocache/OfflineAudio.h"
@@ -67,8 +68,24 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
 #endif
     KLocalizedString::setApplicationDomain("darkmusic");
 
-    KAboutData about(u"darkmusic"_s, i18n("DarkMusic"), QStringLiteral(DARKMUSIC_VERSION), i18n("Music streaming client"), KAboutLicense::GPL_V3);
+    KAboutData about(u"darkmusic"_s,
+                     i18n("DarkMusic"),
+                     QStringLiteral(DARKMUSIC_VERSION),
+                     i18n("Music streaming client"),
+                     KAboutLicense::GPL_V3,
+                     i18n("© 2026 Arthur Celestino"));
     about.setDesktopFileName(QStringLiteral(DARKMUSIC_APP_ID));
+    about.setHomepage(u"https://github.com/arthurcelestinoe/DarkMusic"_s);
+    about.setBugAddress("https://github.com/arthurcelestinoe/DarkMusic/issues");
+    // From the resources: on Android there is no icon theme to find it in.
+    about.setProgramLogo(QUrl(u"qrc:/darkmusic/darkmusic.svg"_s));
+    about.addAuthor(i18n("Arthur Celestino"), i18n("Author"), QString(), u"https://github.com/arthurcelestinoe"_s);
+    about.addCredit(i18n("Harmony Music"),
+                    i18n("The app DarkMusic follows, by anandnet, and its fork by NPP-exe"),
+                    QString(),
+                    u"https://github.com/NPP-exe/Harmony-Music"_s);
+    about.addCredit(i18n("LRCLIB"), i18n("Synced lyrics"), QString(), u"https://lrclib.net"_s);
+    about.addCredit(i18n("KDE"), i18n("Kirigami and KDE Frameworks"), QString(), u"https://kde.org"_s);
     KAboutData::setApplicationData(about);
 
 #ifndef Q_OS_ANDROID
@@ -113,11 +130,11 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     InnerTube::InnerTubeStreamResolver innerTube(streamNetwork, std::move(*profiles), &settings);
     CachingStreamResolver urlResolver(&innerTube, &streamCache);
 
-    // No UI for this yet, but the setting is already honoured.
-    bool limitSet = false;
-    const int cacheLimit = settings.value(u"audioCache.tracks"_s).value_or(QString()).toInt(&limitSet);
-    AudioCache audioCache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/audio"_s,
-                          limitSet ? cacheLimit : AudioCache::DefaultLimit);
+    Settings userSettings(&settings);
+    AudioCache audioCache(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/audio"_s, userSettings.audioCacheTracks());
+    QObject::connect(&userSettings, &Settings::audioCacheTracksChanged, &audioCache, [&audioCache, &userSettings] {
+        audioCache.setLimit(userSettings.audioCacheTracks());
+    });
     AudioProxy audioProxy;
     // Not in the cache directory: the system may clear that, and these are the
     // user's to keep.
@@ -144,10 +161,18 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
         player.retryLoading();
         offlineAudio.resetNetwork();
     });
+    // As the user asked: offline playlists wait for Wi-Fi.
+    const auto holdOffline = [&offlineAudio, &userSettings, &networkMonitor] {
+        offlineAudio.setHeld(userSettings.offlineUnmeteredOnly() && networkMonitor.isMetered());
+    };
+    holdOffline();
+    QObject::connect(&networkMonitor, &Platform::NetworkMonitor::meteredChanged, &offlineAudio, holdOffline);
+    QObject::connect(&userSettings, &Settings::offlineUnmeteredOnlyChanged, &offlineAudio, holdOffline);
     // Synced lyrics from LRCLIB; YouTube Music knows plain ones of more songs.
     LrcLib::LrcLibProvider lrcLib(&network);
     FallbackLyricsProvider lyrics(&lrcLib, &provider);
     AppContext context(&provider, &library, &player, &lyrics, &offlineAudio);
+    context.setSettings(&userSettings);
     AppContext::setInstance(&context);
 #ifdef Q_OS_ANDROID
     Platform::AndroidMediaControls mediaControls;

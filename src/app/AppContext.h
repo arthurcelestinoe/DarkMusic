@@ -8,6 +8,7 @@
 #include "LyricsModel.h"
 #include "PlaylistManager.h"
 #include "SearchModel.h"
+#include "Settings.h"
 #include "TrackListModel.h"
 #include "core/Library.h"
 #include "core/PlayQueue.h"
@@ -47,6 +48,9 @@ class AppContext : public QObject
     Q_PROPERTY(PlaylistManager *playlists READ playlists CONSTANT)
     Q_PROPERTY(DarkMusic::Player *player READ player CONSTANT)
     Q_PROPERTY(LyricsModel *lyrics READ lyrics CONSTANT)
+    Q_PROPERTY(Settings *settings READ settings CONSTANT)
+    //! For Kirigami.AboutPage: KAboutData::applicationData().
+    Q_PROPERTY(QVariant aboutData READ aboutData CONSTANT)
     Q_PROPERTY(bool currentIsFavorite READ currentIsFavorite NOTIFY currentIsFavoriteChanged)
     //! trackLinks() of the track playing.
     Q_PROPERTY(QVariantList currentTrackLinks READ currentTrackLinks NOTIFY currentTrackLinksChanged)
@@ -68,6 +72,10 @@ public:
                QObject *parent = nullptr);
 
     static void setInstance(AppContext *instance);
+    //! Before QML is loaded.
+    void setSettings(Settings *settings) { m_settings = settings; }
+    Settings *settings() const { return m_settings; }
+    static QVariant aboutData();
     static AppContext *create(QQmlEngine *, QJSEngine *);
 
     SearchModel *search() const { return m_search; }
@@ -162,6 +170,7 @@ private:
     CatalogSearchModel *m_playlistSearch;
     TrackListModel *m_favorites;
     TrackListModel *m_history;
+    Settings *m_settings = nullptr;
     TrackListModel *m_mostPlayed;
     PlaylistManager *m_playlists;
     LyricsModel *m_lyrics;

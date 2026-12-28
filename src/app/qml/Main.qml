@@ -296,6 +296,14 @@ Kirigami.ApplicationWindow {
                 text: i18n("Recently played")
                 icon.name: "view-history-symbolic"
                 onTriggered: root.openFromLibrary(historyPage)
+            },
+            Kirigami.Action {
+                separator: true
+            },
+            Kirigami.Action {
+                text: i18n("Settings")
+                icon.name: "settings-configure"
+                onTriggered: root.showPage(settingsPage)
             }
         ]
     }
@@ -315,6 +323,20 @@ Kirigami.ApplicationWindow {
                 page.width = root.width;
                 page.height = root.height;
             }
+        }
+
+        SettingsPage {
+            id: settingsPage
+            onAboutRequested: {
+                if (root.pageStack.currentItem !== aboutPage) {
+                    root.pageStack.push(aboutPage);
+                }
+            }
+        }
+
+        Kirigami.AboutPage {
+            id: aboutPage
+            aboutData: App.aboutData
         }
 
         SearchPage {
@@ -392,6 +414,8 @@ Kirigami.ApplicationWindow {
                 : App.playlists.openDownloaded >= App.playlists.openTracks.count ? i18n("Available offline")
                 : App.playlists.offlineOutOfSpace
                 ? i18n("Not enough space on the device: %1 of %2 downloaded", App.playlists.openDownloaded, App.playlists.openTracks.count)
+                : App.playlists.offlineHeld
+                ? i18n("Waiting for Wi-Fi: %1 of %2 downloaded", App.playlists.openDownloaded, App.playlists.openTracks.count)
                 : i18n("Downloading for offline: %1 of %2", App.playlists.openDownloaded, App.playlists.openTracks.count)
 
             actions: [
