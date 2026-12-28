@@ -87,11 +87,13 @@ Kirigami.ScrollablePage {
                 // The artist opens its page, when the service links one.
                 Controls.ToolButton {
                     visible: !!page.details?.artistId
-                    text: page.details?.artists ?? ""
+                    // A button has no textFormat, and the Breeze style (Android)
+                    // shows a text that looks like HTML as HTML.
+                    text: App.plain(page.details?.artists ?? "")
                     icon.name: "view-media-artist"
                     Layout.leftMargin: -leftPadding
                     onClicked: page.artistRequested(page.details.artistId, page.details.artists)
-                    Accessible.name: i18n("Artist: %1", text)
+                    Accessible.name: i18n("Artist: %1", page.details?.artists ?? "")
                 }
                 Controls.Label {
                     textFormat: Text.PlainText

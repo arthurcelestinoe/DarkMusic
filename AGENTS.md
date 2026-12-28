@@ -144,6 +144,10 @@ the same scripts.
   and the release is drafted without them. Once they do, set the repository
   variable `KDE_IMAGES_ON_GHCR` to `true` (Settings › Secrets and variables ›
   Actions › Variables).
+- **For now the AppImage and APK are built locally**, and the maintainer
+  attaches them to the release by hand. There are no signing secrets on GitHub,
+  and `KDE_IMAGES_ON_GHCR` is not set. Do not suggest moving the builds to CI
+  until the maintainer asks.
 - **Building the AppImage and APK locally** for a release: `./dev.sh package appimage`,
   `./dev.sh apk`, then `./dev.sh sign-apk` with `DARKMUSIC_KEYSTORE` (the
   keystore's path), `DARKMUSIC_KEYSTORE_PASSWORD`, `DARKMUSIC_KEY_ALIAS` and
@@ -154,7 +158,7 @@ the same scripts.
   unsigned APK and `sign-apk.sh` signs it apart, running only zipalign and
   apksigner: in CI the `sign-apk` job, on tags only; locally `./dev.sh sign-apk`,
   in a container without network. Keep it that way.
-- **The key's secrets** (`ANDROID_KEYSTORE`, base64, `ANDROID_KEYSTORE_PASSWORD`,
+- **If CI signs again**, the key's secrets (`ANDROID_KEYSTORE`, base64, `ANDROID_KEYSTORE_PASSWORD`,
   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) belong to the `release`
   environment (Settings › Environments), limited to tags `v*`, not to the
   repository: then no other job, branch or manual run can read them. A tag

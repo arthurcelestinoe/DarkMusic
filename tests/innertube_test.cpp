@@ -274,6 +274,36 @@ private Q_SLOTS:
         QCOMPARE(fake.visitorFetches, 0);
     }
 
+    void offlineIsNotTheTracksFault()
+    {
+        // Every client failing for want of a network: the player waits for it,
+        // instead of going on to the next track (which would fail as well).
+        QTcpServer closed;
+        QVERIFY(closed.listen(QHostAddress::LocalHost));
+        const QUrl nowhere(u"http://127.0.0.1:%1/player"_s.arg(closed.serverPort()));
+        closed.close();
+        FakeYouTube fake;
+        QList<ClientProfile> offline = profiles(fake);
+        for (ClientProfile &profile : offline) {
+            profile.url = nowhere;
+        }
+        QNetworkAccessManager network;
+        MemoryStore store;
+        store.values.insert(u"innertube.visitorData"_s, FixtureVisitor);
+        InnerTubeStreamResolver resolver(&network, offline, &store);
+        const auto result = resolve(resolver);
+        QVERIFY(!result);
+        QCOMPARE(result.error().kind, Error::Kind::Network);
+
+        // Answered and refused: that is the track's.
+        fake.acceptedVisitor = u"other"_s;
+        RedirectingNetwork redirecting(&fake);
+        InnerTubeStreamResolver answered(&redirecting, profiles(fake), &store);
+        const auto refused = resolve(answered);
+        QVERIFY(!refused);
+        QVERIFY(refused.error().kind != Error::Kind::Network);
+    }
+
     void refusesAnAnswerForAnotherVideo()
     {
         FakeYouTube fake;

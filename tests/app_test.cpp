@@ -860,6 +860,17 @@ private Q_SLOTS:
         QTRY_COMPARE(activated.count(), 1);
     }
 
+    void runsWithoutALockItCannotWrite()
+    {
+        // A full disk, or no permission: quitting without a word would leave
+        // the user no way to free the space.
+        QTemporaryDir dir;
+        QVERIFY(QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::ExeOwner));
+        SingleInstance instance(dir.path(), u"darkmusic-test-readonly-"_s + QString::number(QCoreApplication::applicationPid()));
+        QVERIFY(instance.acquire());
+        QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    }
+
     void takesOverTheLockOfAKilledCopy()
     {
         // Killed, a copy leaves its lock. In a PID namespace the id in it can be

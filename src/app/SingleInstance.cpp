@@ -18,25 +18,42 @@ SingleInstance::SingleInstance(const QString &directory, const QString &name, QO
 
 SingleInstance::~SingleInstance() = default;
 
+bool SingleInstance::activateOther()
+{
+    QLocalSocket socket;
+    socket.connectToServer(m_name);
+    if (!socket.waitForConnected(1000)) {
+        return false;
+    }
+    socket.write("activate\n");
+    socket.waitForBytesWritten(1000);
+    socket.disconnectFromServer();
+    return true;
+}
+
 bool SingleInstance::acquire()
 {
     // The lock decides, not the socket: two copies started together would both
     // find no server, and the second would take over the first one's name.
     if (!m_lock.tryLock(0)) {
-        QLocalSocket socket;
-        socket.connectToServer(m_name);
-        if (socket.waitForConnected(1000)) {
-            socket.write("activate\n");
-            socket.waitForBytesWritten(1000);
-            socket.disconnectFromServer();
+        // Another copy answers: it shows itself, this one goes.
+        if (activateOther()) {
             return false;
         }
-        // Locked, and nobody listening: the lock of a copy that was killed.
-        // QLockFile tells that by its process id, but in a PID namespace (a
-        // container, Flatpak) the id it wrote can be this very process's.
-        m_lock.removeStaleLockFile();
-        if (!m_lock.tryLock(0)) {
-            return false;
+        if (m_lock.error() == QLockFile::LockFailedError) {
+            // Locked, and nobody listening: the lock of a copy that was killed.
+            // QLockFile tells that by its process id, but in a PID namespace (a
+            // container, Flatpak) the id it wrote can be this very process's.
+            m_lock.removeStaleLockFile();
+            if (!m_lock.tryLock(0) && m_lock.error() == QLockFile::LockFailedError) {
+                return false; // another copy took it meanwhile
+            }
+        }
+        // No lock to be had (a full disk, no permission): run all the same.
+        // Quitting would hide the app, and with it the way to free the space
+        // its offline playlists take; the database error, if any, follows.
+        if (!m_lock.isLocked()) {
+            qWarning("Cannot lock %s: running without a check for other copies", qPrintable(m_lock.fileName()));
         }
     }
     m_server = std::make_unique<QLocalServer>();

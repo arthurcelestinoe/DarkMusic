@@ -143,8 +143,12 @@ void Player::setUpDeck(Deck &deck)
             load(deck, deck.videoId, position, paused);
             return;
         }
+        const bool paused = m_state == State::Paused || deck.resumePaused;
         setState(State::Error, message);
-        if (error != QMediaPlayer::NetworkError) {
+        // Only audio that will not decode is the track's own fault: FFmpeg
+        // reports a lost connection as a ResourceError. Nor go on to another
+        // track from a paused one, which would start playing by itself.
+        if (error == QMediaPlayer::FormatError && !paused) {
             Q_EMIT unplayable();
         }
     });
@@ -220,8 +224,9 @@ void Player::resolve(Deck &deck, quint64 request, int attempt)
         if (!stream) {
             if (&deck == m_active) {
                 m_resolveFailed.start();
+                const bool paused = m_state == State::Paused || deck.resumePaused;
                 setState(State::Error, manifest ? u"No playable audio stream"_s : manifest.error().message);
-                if (manifest || manifest.error().kind != Error::Kind::Network) {
+                if ((manifest || manifest.error().kind != Error::Kind::Network) && !paused) {
                     Q_EMIT unplayable();
                 }
             } else {
@@ -299,6 +304,13 @@ void Player::pause()
 
 void Player::resume()
 {
+    // Reloading after an error, to stay paused: play once loaded instead.
+    if (m_state == State::Loading && std::exchange(m_active->resumePaused, false)) {
+        if (m_active->loaded.isValid()) {
+            m_active->media->play();
+        }
+        return;
+    }
     if (m_state != State::Paused) {
         return;
     }

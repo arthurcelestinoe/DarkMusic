@@ -53,6 +53,7 @@ struct InnerTubeStreamResolver::Attempt {
     QStringList errors;
     bool loginRequired = false; //!< a client answered with the bot check
     bool renewed = false; //!< already started over with a new visitorData
+    bool answered = false; //!< a client got past the network: not just offline
 };
 
 QFuture<Result<StreamManifest>> InnerTubeStreamResolver::resolve(const QString &videoId)
@@ -90,7 +91,11 @@ void InnerTubeStreamResolver::tryProfile(std::shared_ptr<Attempt> attempt, qsize
             start(attempt);
             return;
         }
-        finish<Result<StreamManifest>>(attempt->promise, fail(Error::Kind::NoStreams, u"all clients failed: "_s + attempt->errors.join(u"; "_s)));
+        // Offline is not the track's fault: the player waits for the network
+        // instead of going on to the next track.
+        finish<Result<StreamManifest>>(attempt->promise,
+                                       fail(attempt->answered ? Error::Kind::NoStreams : Error::Kind::Network,
+                                            u"all clients failed: "_s + attempt->errors.join(u"; "_s)));
         return;
     }
 
@@ -102,6 +107,7 @@ void InnerTubeStreamResolver::tryProfile(std::shared_ptr<Attempt> attempt, qsize
                 return;
             }
             attempt->loginRequired = attempt->loginRequired || result.error().kind == Error::Kind::LoginRequired;
+            attempt->answered = attempt->answered || result.error().kind != Error::Kind::Network;
             attempt->errors.append(id + u": "_s + result.error().message);
             tryProfile(attempt, index + 1);
         });
@@ -199,6 +205,8 @@ void InnerTubeStreamResolver::probe(StreamManifest manifest, const ClientProfile
         // answers 403.
         if (response.ok() || (!knownLength && response.status == 416)) {
             finish<Result<StreamManifest>>(promise, std::move(manifest));
+        } else if (response.status == 0) {
+            finish<Result<StreamManifest>>(promise, fail(Error::Kind::Network, u"stream probe: %1"_s.arg(response.errorString)));
         } else {
             finish<Result<StreamManifest>>(promise, fail(Error::Kind::NoStreams, u"stream probe HTTP %1"_s.arg(response.status)));
         }

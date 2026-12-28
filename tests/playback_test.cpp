@@ -289,6 +289,57 @@ private Q_SLOTS:
         QTRY_VERIFY(m_player->state() == Player::State::Playing && m_player->position() > 10'000);
     }
 
+    //! Plays "long", pauses it at 10 s and has its connection drop. Then the
+    //! service refuses it, if `refused`.
+    void dropWhilePaused(bool refused = false)
+    {
+        m_player->play(track(u"long"_s));
+        m_resolver->answer(); // if it is told when to
+        QTRY_VERIFY(m_player->state() == Player::State::Playing && m_player->position() > 0);
+        m_player->seek(10'000);
+        QTRY_VERIFY(m_player->position() >= 10'000);
+        m_player->pause();
+        QTRY_COMPARE(m_player->state(), Player::State::Paused);
+        for (QMediaPlayer *media : m_player->findChildren<QMediaPlayer *>()) {
+            if (media->source() == m_resolver->urls[u"long"_s] && media->mediaStatus() != QMediaPlayer::NoMedia) {
+                if (refused) {
+                    m_resolver->unplayable.insert(u"long"_s);
+                }
+                Q_EMIT media->errorOccurred(QMediaPlayer::NetworkError, u"connection lost"_s);
+                return;
+            }
+        }
+        QFAIL("no media player with the track");
+    }
+
+    void playWhileReloadingAPausedTrack()
+    {
+        m_resolver->manual = true;
+        dropWhilePaused();
+        QTRY_COMPARE(m_resolver->pending.size(), 1);
+        QCOMPARE(m_player->state(), Player::State::Loading);
+
+        m_player->resume(); // before it is loaded again: plays once it is
+        m_resolver->answer();
+        QTRY_VERIFY(m_player->state() == Player::State::Playing && m_player->position() > 10'000);
+    }
+
+    void aPausedTrackDoesNotGiveWayToTheNext()
+    {
+        // Going on to the next track would start playing it: not while paused,
+        // even when the track cannot be had any more.
+        QSignalSpy unplayable(m_player.get(), &Player::unplayable);
+        m_resolver->unplayable.insert(u"never"_s);
+        dropWhilePaused(true);
+        QTRY_COMPARE(m_player->state(), Player::State::Error);
+        QTest::qWait(100);
+        QCOMPARE(unplayable.count(), 0);
+
+        // Playing, it does.
+        m_player->play(track(u"never"_s));
+        QTRY_COMPARE(unplayable.count(), 1);
+    }
+
     void onlyUndecodableAudioCostsItsCopies()
     {
         // Cannot be read (as an I/O error, or the audio device failing, would

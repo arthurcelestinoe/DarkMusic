@@ -32,6 +32,9 @@ Q_SIGNALS:
     void activationRequested();
 
 private:
+    //! Asks a running copy to show itself; false if none answers.
+    bool activateOther();
+
     QLockFile m_lock;
     QString m_name;
     std::unique_ptr<QLocalServer> m_server;
