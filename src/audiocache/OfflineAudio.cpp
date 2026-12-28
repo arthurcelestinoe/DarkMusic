@@ -79,7 +79,7 @@ QString OfflineAudio::partialPath(const QString &videoId) const
 
 std::optional<QString> OfflineAudio::find(const QString &videoId) const
 {
-    if (!isSafe(videoId) || !QFile::exists(path(videoId))) {
+    if (!isSafe(videoId) || m_stale.contains(videoId) || !QFile::exists(path(videoId))) {
         return std::nullopt;
     }
     return path(videoId);
@@ -103,6 +103,7 @@ void OfflineAudio::setWanted(const QStringList &videoIds)
     m_wanted = wanted;
     const QSet<QString> keep(wanted.cbegin(), wanted.cend());
     m_failed.intersect(keep);
+    m_stale.intersect(keep);
     if (!m_current.isEmpty() && !keep.contains(m_current)) {
         stop();
     }
@@ -119,12 +120,24 @@ void OfflineAudio::setWanted(const QStringList &videoIds)
     next();
 }
 
-void OfflineAudio::remove(const QString &videoId)
+void OfflineAudio::redownload(const QString &videoId)
 {
-    if (find(videoId) && QFile::remove(path(videoId))) {
+    if (find(videoId)) {
+        m_stale.insert(videoId);
         Q_EMIT changed();
     }
     next();
+}
+
+bool OfflineAudio::keep(const QString &videoId)
+{
+    // Only now does a complete download replace a file that would not decode.
+    QFile::remove(path(videoId));
+    if (!QFile::rename(partialPath(videoId), path(videoId))) {
+        return false;
+    }
+    m_stale.remove(videoId);
+    return true;
 }
 
 void OfflineAudio::resetNetwork()
@@ -165,7 +178,7 @@ void OfflineAudio::next()
 
         if (const auto cached = m_cache ? m_cache->find(id) : std::nullopt) {
             QFile::remove(partialPath(id));
-            if (QFile::copy(*cached, partialPath(id)) && QFile::rename(partialPath(id), path(id))) {
+            if (QFile::copy(*cached, partialPath(id)) && keep(id)) {
                 Q_EMIT changed();
                 continue;
             }
@@ -271,8 +284,7 @@ void OfflineAudio::finished()
     if (ok && m_received > 0 && (m_total < 0 || m_received == m_total)) {
         m_file->close();
         delete std::exchange(m_file, nullptr);
-        QFile::remove(path(id));
-        const bool saved = QFile::rename(partialPath(id), path(id));
+        const bool saved = keep(id);
         m_current.clear();
         if (!saved) {
             giveUp(id);

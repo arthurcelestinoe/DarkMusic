@@ -17,6 +17,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextDocument>
 
 using namespace Qt::StringLiterals;
 using namespace DarkMusic;
@@ -719,6 +720,17 @@ private Q_SLOTS:
 
         Q_EMIT controls.stopRequested();
         QCOMPARE(controls.shown.status, Status::Stopped);
+    }
+
+    void showsTextAsWritten()
+    {
+        // From a lyric or a title: would load an image from anywhere, shown as HTML.
+        const QString text = u"<b>x</b><img src=\"https://example.com/p.png\"> &lt;i&gt;"_s;
+        QVERIFY(Qt::mightBeRichText(text));
+        const QString shown = AppContext::plain(text);
+        QVERIFY(!Qt::mightBeRichText(shown));
+        QCOMPARE(QString(shown).remove(QChar(0x2060)), text); // looks the same
+        QCOMPARE(AppContext::plain(u"Simon & Garfunkel"_s), u"Simon & Garfunkel"_s);
     }
 };
 

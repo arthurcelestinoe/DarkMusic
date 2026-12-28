@@ -122,7 +122,7 @@ Kirigami.ScrollablePage {
             text: page.current.errorString ? i18n("Search failed")
                 : page.current.query ? i18n("Nothing found")
                 : i18n("Search for something to play")
-            explanation: page.current.errorString
+            explanation: App.plain(page.current.errorString)
         }
     }
 }

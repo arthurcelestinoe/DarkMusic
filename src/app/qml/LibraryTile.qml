@@ -29,6 +29,7 @@ Kirigami.AbstractCard {
             Layout.preferredHeight: Kirigami.Units.iconSizes.medium
         }
         Controls.Label {
+            textFormat: Text.PlainText
             text: tile.label
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight

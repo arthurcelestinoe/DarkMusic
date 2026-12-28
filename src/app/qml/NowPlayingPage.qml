@@ -56,6 +56,7 @@ Kirigami.Page {
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
             Kirigami.Heading {
+                textFormat: Text.PlainText
                 level: 2
                 text: page.queueVisible && !page.wide ? i18n("Queue") : page.title
                 horizontalAlignment: Text.AlignHCenter
@@ -175,12 +176,14 @@ Kirigami.Page {
                 spacing: 0
 
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     level: 1
                     text: page.player.title
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     id: artistLabel
 
                     readonly property bool failed: page.player.state === Player.Error
@@ -225,7 +228,7 @@ Kirigami.Page {
                             model: artistLabel.artistLinks
                             delegate: Controls.MenuItem {
                                 required property var modelData
-                                text: modelData.title
+                                text: App.plain(modelData.title)
                                 icon.name: "view-media-artist"
                                 onTriggered: App.catalogRequested(modelData.kind, modelData.itemId, modelData.title)
                             }
@@ -272,8 +275,8 @@ Kirigami.Page {
                         model: App.currentTrackLinks
                         delegate: Controls.MenuItem {
                             required property var modelData
-                            text: modelData.kind === "album" ? i18n("Go to album: %1", modelData.title)
-                                                             : i18n("Go to artist: %1", modelData.title)
+                            text: App.plain(modelData.kind === "album" ? i18n("Go to album: %1", modelData.title)
+                                                                       : i18n("Go to artist: %1", modelData.title))
                             icon.name: modelData.kind === "album" ? "view-media-album-cover" : "view-media-artist"
                             onTriggered: App.catalogRequested(modelData.kind, modelData.itemId, modelData.title)
                         }
@@ -314,11 +317,13 @@ Kirigami.Page {
             }
             RowLayout {
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: page.formatTime(slider.pressed ? slider.value : page.player.position)
                     font: Kirigami.Theme.smallFont
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: page.formatTime(page.player.duration)
                     font: Kirigami.Theme.smallFont
                 }

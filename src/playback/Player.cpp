@@ -101,21 +101,30 @@ void Player::setUpDeck(Deck &deck)
             setState(State::Idle);
         }
     });
-    connect(deck.media, &QMediaPlayer::errorOccurred, this, [this, &deck](QMediaPlayer::Error, const QString &message) {
+    connect(deck.media, &QMediaPlayer::errorOccurred, this, [this, &deck](QMediaPlayer::Error error, const QString &message) {
         if (deck.videoId.isEmpty()) {
             return;
         }
         // Usually a stale or rejected URL (403): drop what the resolver
-        // remembers.
+        // remembers. Only audio that would not decode costs the copies kept of
+        // it: any other error (I/O, the audio device...) may come from a file
+        // that is fine, and the offline copy may be all there is.
+        const auto forget = [this, error](const QString &videoId) {
+            if (error == QMediaPlayer::FormatError) {
+                m_resolver->invalidateAudio(videoId);
+            } else {
+                m_resolver->invalidate(videoId);
+            }
+        };
         if (&deck != m_active) {
-            m_resolver->invalidate(deck.videoId);
+            forget(deck.videoId);
             clearStandby(); // play() will load it the normal way
             return;
         }
         // Try once more with fresh URLs.
         if (!m_retried) {
             m_retried = true;
-            m_resolver->invalidate(deck.videoId);
+            forget(deck.videoId);
             setState(State::Loading);
             load(deck, deck.videoId);
             return;

@@ -46,8 +46,8 @@ Controls.Menu {
         model: menu.links.filter(link => menu.showAlbum || link.kind !== "album")
         delegate: Controls.MenuItem {
             required property var modelData
-            text: modelData.kind === "album" ? i18n("Go to album: %1", modelData.title)
-                                             : i18n("Go to artist: %1", modelData.title)
+            text: App.plain(modelData.kind === "album" ? i18n("Go to album: %1", modelData.title)
+                                                       : i18n("Go to artist: %1", modelData.title))
             icon.name: modelData.kind === "album" ? "view-media-album-cover" : "view-media-artist"
             onTriggered: App.catalogRequested(modelData.kind, modelData.itemId, modelData.title)
         }

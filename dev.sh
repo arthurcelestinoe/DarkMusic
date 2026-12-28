@@ -83,13 +83,6 @@ android() {
         -v "$ROOT:$ROOT" -w "$ROOT"
         -e DARKMUSIC_SRC="$ROOT"
     )
-    # Release signing for `apk`: DARKMUSIC_KEYSTORE is a path on the host, and
-    # the passwords pass through the environment, never the command line.
-    if [[ -n "${DARKMUSIC_KEYSTORE:-}" ]]; then
-        args+=(-v "$(realpath "$DARKMUSIC_KEYSTORE"):/keys/release.keystore:ro"
-               -e DARKMUSIC_KEYSTORE=/keys/release.keystore
-               -e DARKMUSIC_KEYSTORE_PASSWORD -e DARKMUSIC_KEY_ALIAS -e DARKMUSIC_KEY_PASSWORD)
-    fi
     [[ -t 0 && -t 1 ]] && args+=(-it)
     podman run "${args[@]}" "$ANDROID_IMAGE" "$@"
 }
@@ -117,6 +110,22 @@ package() {
         bash -c "$prepare; exec bash $ROOT/$script"
 }
 
+# Signs the APK of `apk` with the release key, in a container of its own with no
+# network and none of the build: the key meets only zipalign and apksigner.
+sign_apk() {
+    : "${DARKMUSIC_KEYSTORE:?set DARKMUSIC_KEYSTORE to the keystore, and its passwords and alias (see AGENTS.md)}"
+    local version
+    version=$(sed -n 's/^project(DarkMusic VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")
+    podman run --rm --network none --userns=keep-id --security-opt label=disable \
+        -v "$ROOT/build-android:/apk" \
+        -v "$ROOT/packaging/android/sign-apk.sh:/sign-apk.sh:ro" \
+        -v "$(realpath "$DARKMUSIC_KEYSTORE"):/keys/release.keystore:ro" \
+        -e DARKMUSIC_KEYSTORE=/keys/release.keystore \
+        -e DARKMUSIC_KEYSTORE_PASSWORD -e DARKMUSIC_KEY_ALIAS -e DARKMUSIC_KEY_PASSWORD \
+        "$ANDROID_IMAGE" \
+        bash /sign-apk.sh "/apk/DarkMusic-$version-arm64-unsigned.apk" "/apk/DarkMusic-$version-arm64.apk"
+}
+
 cmd="${1:-shell}"
 shift || true
 case "$cmd" in
@@ -127,7 +136,8 @@ case "$cmd" in
     run)   run "$@" ;;
     android-setup) android bash "$ROOT/packaging/android/setup.sh" ;;
     apk)           android bash "$ROOT/packaging/android/build-apk.sh" ;;
+    sign-apk)      sign_apk ;;
     android-shell) android bash --rcfile "$ROOT/packaging/android/craftrc" ;;
     package)       package "$@" ;;
-    *) echo "uso: $0 {image|shell|build|test|run <cmd...>|android-setup|apk|android-shell|package <kind> [image]}" >&2; exit 1 ;;
+    *) echo "uso: $0 {image|shell|build|test|run <cmd...>|android-setup|apk|sign-apk|android-shell|package <kind> [image]}" >&2; exit 1 ;;
 esac

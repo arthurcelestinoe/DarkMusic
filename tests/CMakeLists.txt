@@ -39,7 +39,7 @@ add_executable(app_test app_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/TrackListModel.cpp
 )
 target_include_directories(app_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(app_test PRIVATE darkmusic_storage darkmusic_playback Qt6::Network Qt6::Qml Qt6::Test)
+target_link_libraries(app_test PRIVATE darkmusic_storage darkmusic_playback Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
 add_test(NAME app_test COMMAND app_test)
 
 add_executable(playback_test playback_test.cpp)

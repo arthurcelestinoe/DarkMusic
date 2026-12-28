@@ -47,8 +47,10 @@ public:
     //! Wanted and not downloaded yet.
     int pendingCount() const;
 
-    //! Its file would not play: download it again.
-    void remove(const QString &videoId);
+    //! Its file would not decode: download it again. Until then the file is
+    //! not offered, but it stays, and replaced only by a complete download.
+    //! Not remembered across runs, in case the fault was not the file's.
+    void redownload(const QString &videoId);
 
     //! The network changed: connections made on the old one may hang, so drop
     //! them and start over (keeping what was received).
@@ -68,6 +70,7 @@ private:
     bool isSafe(const QString &videoId) const;
     QString path(const QString &videoId) const;
     QString partialPath(const QString &videoId) const;
+    bool keep(const QString &videoId);
 
     QDir m_dir;
     StreamResolver *m_resolver;
@@ -76,6 +79,8 @@ private:
     QStringList m_wanted;
     //! Failed this round: tried again when m_retry fires.
     QSet<QString> m_failed;
+    //! Files that would not decode, to be replaced.
+    QSet<QString> m_stale;
     QTimer m_retry;
 
     // The download under way, if any.

@@ -45,11 +45,13 @@ Controls.ToolBar {
                     Layout.fillWidth: true
 
                     Controls.Label {
+                        textFormat: Text.PlainText
                         text: bar.player.title
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
                     Controls.Label {
+                        textFormat: Text.PlainText
                         readonly property bool failed: bar.player.state === Player.Error
 
                         text: failed ? bar.player.errorString : bar.player.artist

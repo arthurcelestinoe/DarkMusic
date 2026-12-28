@@ -18,6 +18,10 @@ using namespace Qt::StringLiterals;
 namespace DarkMusic::LrcLib
 {
 
+// A search answers with up to 20 songs' lyrics, some tens of KB each. Anything
+// much larger is not lyrics, and would only be held in memory.
+static constexpr qint64 MaxReplyBytes = 2 * 1024 * 1024;
+
 LrcLibProvider::LrcLibProvider(QNetworkAccessManager *network, QObject *parent)
     : QObject(parent)
     , m_network(network)
@@ -41,13 +45,22 @@ QFuture<LrcLibProvider::Reply> LrcLibProvider::get(const QString &path, const QL
     QNetworkReply *reply = m_network->get(request);
     auto promise = std::make_shared<QPromise<Reply>>();
     promise->start();
-    connect(reply, &QNetworkReply::finished, reply, [reply, promise] {
+    auto tooLarge = std::make_shared<bool>(false);
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply, tooLarge](qint64 received) {
+        if (received > MaxReplyBytes && !*tooLarge) {
+            *tooLarge = true;
+            reply->abort();
+        }
+    });
+    connect(reply, &QNetworkReply::finished, reply, [reply, promise, tooLarge] {
         Reply result;
         result.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        result.body = reply->readAll();
+        if (!*tooLarge) {
+            result.body = reply->readAll();
+        }
         // A 404 ("no such song") is an answer, not a failure.
-        result.networkError = result.status == 0;
-        result.errorString = reply->errorString();
+        result.networkError = result.status == 0 || *tooLarge;
+        result.errorString = *tooLarge ? u"The lyrics service sent too much data"_s : reply->errorString();
         reply->deleteLater();
         promise->addResult(std::move(result));
         promise->finish();

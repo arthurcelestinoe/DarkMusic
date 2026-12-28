@@ -47,11 +47,13 @@ Controls.ItemDelegate {
             spacing: 0
 
             Controls.Label {
+                textFormat: Text.PlainText
                 text: row.name
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
             Controls.Label {
+                textFormat: Text.PlainText
                 text: i18np("%1 song", "%1 songs", row.trackCount)
                 opacity: 0.7
                 Layout.fillWidth: true

@@ -21,7 +21,7 @@ Kirigami.ScrollablePage {
 
     Component.onCompleted: details = App.album(albumId)
 
-    title: details?.title || initialTitle
+    title: App.plain(details?.title || initialTitle)
 
     actions: [
         Kirigami.Action {
@@ -76,6 +76,7 @@ Kirigami.ScrollablePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     level: 1
                     text: page.details?.title ?? ""
                     wrapMode: Text.Wrap
@@ -93,18 +94,21 @@ Kirigami.ScrollablePage {
                     Accessible.name: i18n("Artist: %1", text)
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     visible: !page.details?.artistId
                     text: page.details?.artists ?? ""
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: [page.details?.type, page.details?.year].filter(x => !!x).join(" · ")
                     visible: text.length > 0
                     opacity: 0.7
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     readonly property TrackListModel tracks: page.details?.tracks ?? null
                     visible: (tracks?.count ?? 0) > 0
                     text: tracks ? i18np("%1 song", "%1 songs", tracks.count) + (tracks.totalDuration > 0 ? " · " + page.formatTotal(tracks.totalDuration) : "") : ""
@@ -133,7 +137,7 @@ Kirigami.ScrollablePage {
             visible: !!page.details?.errorString
             icon.name: "dialog-error"
             text: i18n("The album could not be loaded")
-            explanation: page.details?.errorString ?? ""
+            explanation: App.plain(page.details?.errorString ?? "")
             helpfulAction: Kirigami.Action {
                 text: i18n("Try again")
                 icon.name: "view-refresh"

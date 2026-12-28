@@ -41,6 +41,9 @@ private Q_SLOTS:
     {
         writeSilence(m_dir.filePath(u"short.wav"_s), 700);
         writeSilence(m_dir.filePath(u"long.wav"_s), 60'000);
+        QFile garbage(m_dir.filePath(u"garbage.wav"_s));
+        QVERIFY(garbage.open(QIODevice::WriteOnly));
+        garbage.write(QByteArray(4096, 'x'));
     }
 
     void init()
@@ -49,6 +52,7 @@ private Q_SLOTS:
         m_resolver->urls[u"short"_s] = QUrl::fromLocalFile(m_dir.filePath(u"short.wav"_s));
         m_resolver->urls[u"long"_s] = QUrl::fromLocalFile(m_dir.filePath(u"long.wav"_s));
         m_resolver->urls[u"broken"_s] = QUrl::fromLocalFile(m_dir.filePath(u"missing.wav"_s));
+        m_resolver->urls[u"garbage"_s] = QUrl::fromLocalFile(m_dir.filePath(u"garbage.wav"_s));
         m_player = std::make_unique<Player>(m_resolver.get());
         m_player->setResolveRetryDelay(50);
     }
@@ -254,6 +258,21 @@ private Q_SLOTS:
         QTest::qWait(200);
         QCOMPARE(m_player->state(), Player::State::Error);
         QCOMPARE(m_resolver->resolved.count(u"broken"_s), 2);
+    }
+
+    void onlyUndecodableAudioCostsItsCopies()
+    {
+        // Cannot be read (as an I/O error, or the audio device failing, would
+        // be): its URLs are dropped, the copies kept of it are not.
+        m_player->play(track(u"broken"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Error);
+        QVERIFY(m_resolver->invalidated.contains(u"broken"_s));
+        QVERIFY(m_resolver->invalidatedAudio.isEmpty());
+
+        // Read, but not audio: worth fetching again.
+        m_player->play(track(u"garbage"_s));
+        QTRY_COMPARE(m_player->state(), Player::State::Error);
+        QCOMPARE(m_resolver->invalidatedAudio, QStringList{u"garbage"_s});
     }
 
     void nearEndAgainAfterSeekingBack()

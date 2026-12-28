@@ -21,6 +21,7 @@ ColumnLayout {
     spacing: Kirigami.Units.smallSpacing
 
     Kirigami.Heading {
+        textFormat: Text.PlainText
         level: 2
         text: shelf.title
         elide: Text.ElideRight
@@ -67,11 +68,13 @@ ColumnLayout {
                     }
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: card.title
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: card.subtitle
                     font: Kirigami.Theme.smallFont
                     elide: Text.ElideRight

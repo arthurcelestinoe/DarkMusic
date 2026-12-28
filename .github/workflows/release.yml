@@ -163,47 +163,71 @@ jobs:
     needs: version
     if: vars.KDE_IMAGES_ON_GHCR == 'true'
     runs-on: ubuntu-latest
-    env:
-      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
+    # No secrets here: this job runs Craft, Gradle and what they download.
+    # The release key is used by sign-apk alone.
     steps:
       - name: Make room for Craft
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@v7
-      - name: Release key
-        run: |
-          mkdir -p "$RUNNER_TEMP/keys"
-          if [[ -n "$KEYSTORE_BASE64" ]]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keys/release.keystore"
-            chmod a+r "$RUNNER_TEMP/keys/release.keystore"
-          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            echo "::error::The ANDROID_KEYSTORE secret is missing: a release APK needs the release key."
-            exit 1
-          else
-            echo "::warning::No ANDROID_KEYSTORE secret: the APK is signed with a debug key."
-          fi
       - name: Log in to the image registry
         run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build with Craft
+        run: |
+          # The image builds as its own user: let it write into the checkout.
+          chmod -R a+rwX .
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" \
+            -e DARKMUSIC_SRC="$PWD" -e DARKMUSIC_KDE_MIRRORS \
+            "$ANDROID_IMAGE" \
+            bash -c 'bash packaging/android/setup.sh && bash packaging/android/build-apk.sh'
+      # The unsigned APK, for sign-apk, and one signed with a debug key, to try
+      # a build by hand.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-build
+          path: build-android/*.apk
+          if-no-files-found: error
+
+  sign-apk:
+    name: Sign the APK
+    needs: android
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    # The release key's secrets belong to this environment, which only tags may
+    # use (see AGENTS.md). The job runs nothing but zipalign and apksigner.
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/android/sign-apk.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-build
+          path: build-android
+      - name: Sign with the release key
         env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE }}
           DARKMUSIC_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           DARKMUSIC_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           DARKMUSIC_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          keystore=()
-          if [[ -f "$RUNNER_TEMP/keys/release.keystore" ]]; then
-            keystore=(-e DARKMUSIC_KEYSTORE=/keys/release.keystore
-                      -e DARKMUSIC_KEYSTORE_PASSWORD -e DARKMUSIC_KEY_ALIAS -e DARKMUSIC_KEY_PASSWORD)
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            echo "::error::The ANDROID_KEYSTORE secret is missing: a release APK needs the release key."
+            exit 1
           fi
-          # The image builds as its own user: let it write into the checkout.
-          chmod -R a+rwX .
-          docker run --rm -v "$PWD:$PWD" -w "$PWD" -v "$RUNNER_TEMP/keys:/keys:ro" \
-            -e DARKMUSIC_SRC="$PWD" -e DARKMUSIC_KDE_MIRRORS "${keystore[@]}" \
-            "$ANDROID_IMAGE" \
-            bash -c 'bash packaging/android/setup.sh && bash packaging/android/build-apk.sh'
+          umask 077
+          export DARKMUSIC_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$DARKMUSIC_KEYSTORE"
+          ANDROID_BUILD_TOOLS=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          export ANDROID_BUILD_TOOLS
+          unsigned=(build-android/*-unsigned.apk)
+          bash packaging/android/sign-apk.sh "${unsigned[0]}" "${unsigned[0]%-unsigned.apk}.apk"
+          rm -f "$DARKMUSIC_KEYSTORE"
       - uses: actions/upload-artifact@v7
         with:
           name: android
-          path: build-android/*.apk
+          path: build-android/DarkMusic-*-arm64.apk
           if-no-files-found: error
 
   release:
@@ -211,7 +235,7 @@ jobs:
     # A skipped job (AppImage and APK without the GHCR images) does not hold the
     # release back: those files are then built locally and attached by hand.
     if: github.ref_type == 'tag' && !cancelled() && !contains(needs.*.result, 'failure')
-    needs: [version, deb, rpm, arch, appimage, android]
+    needs: [version, deb, rpm, arch, appimage, android, sign-apk]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -226,6 +250,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd dist
+          # Only the release-signed APK is published.
+          rm -f -- *-unsigned.apk *-debug.apk
           sha256sum -- * > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
             --title "DarkMusic $VERSION" --generate-notes -- *

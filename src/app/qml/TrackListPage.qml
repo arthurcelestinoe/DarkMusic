@@ -64,6 +64,7 @@ Kirigami.ScrollablePage {
         // Always there, empty with no rows: a header that grows once rows arrive
         // (from the service) is left scrolled out of view by the ListView.
         header: Controls.Label {
+            textFormat: Text.PlainText
             width: ListView.view.width
             padding: Kirigami.Units.largeSpacing
             opacity: 0.7
@@ -140,7 +141,7 @@ Kirigami.ScrollablePage {
             visible: list.count === 0 && !page.busy
             icon.name: page.errorString ? "dialog-error" : page.emptyIcon
             text: page.errorString ? i18n("The songs could not be loaded") : page.emptyText
-            explanation: page.errorString
+            explanation: App.plain(page.errorString)
             helpfulAction: page.errorString ? retryAction : null
 
             Kirigami.Action {

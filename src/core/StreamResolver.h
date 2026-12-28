@@ -20,10 +20,17 @@ public:
 
     virtual QFuture<Result<StreamManifest>> resolve(const QString &videoId) = 0;
 
-    //! Forget anything remembered about this id (e.g. its URLs stopped working).
+    //! Its URLs stopped working: forget them. Copies of the audio kept on the
+    //! device stay, since the failure says nothing about them.
     virtual void invalidate(const QString &videoId)
     {
         Q_UNUSED(videoId)
+    }
+
+    //! The audio itself would not decode: also drop the copies kept of it.
+    virtual void invalidateAudio(const QString &videoId)
+    {
+        invalidate(videoId);
     }
 };
 

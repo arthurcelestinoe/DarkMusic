@@ -55,11 +55,16 @@ QFuture<Result<StreamManifest>> CachedAudioResolver::resolve(const QString &vide
 void CachedAudioResolver::invalidate(const QString &videoId)
 {
     m_proxy->forget(videoId);
+    m_inner->invalidate(videoId);
+}
+
+void CachedAudioResolver::invalidateAudio(const QString &videoId)
+{
+    invalidate(videoId); // first, so that the new download resolves afresh
     m_cache->remove(videoId);
     if (m_offline) {
-        m_offline->remove(videoId);
+        m_offline->redownload(videoId);
     }
-    m_inner->invalidate(videoId);
 }
 
 } // namespace DarkMusic

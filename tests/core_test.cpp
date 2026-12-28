@@ -6,6 +6,7 @@
 #include "core/Lyrics.h"
 #include "core/PlayQueue.h"
 
+#include <QElapsedTimer>
 #include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTest>
@@ -171,6 +172,38 @@ private Q_SLOTS:
         // An empty timed line is a pause: kept, to leave the last words.
         QCOMPARE(lines[4], (LyricLine{120'000, QString()}));
         QVERIFY(parseLrc(u"plain words\nonly"_s).isEmpty());
+    }
+
+    void boundsMadeUpLrc()
+    {
+        // Each time of a line once copied its words: 20,000 times took
+        // gigabytes and aborted the app. Far more times than a song has: skipped.
+        QString many;
+        for (int i = 0; i < 20'000; ++i) {
+            many += u"[0:01]"_s;
+        }
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(parseLrc(QString(many + u"words"_s)).isEmpty());
+        QVERIFY(timer.elapsed() < 1000);
+
+        QString times;
+        for (int i = 0; i < 100; ++i) {
+            times += u"[0:01]"_s;
+        }
+        const QString words(10'000, u'x');
+        QString lrc;
+        for (int i = 0; i < 101; ++i) {
+            lrc += times + words + u'\n';
+        }
+        const QList<LyricLine> lines = parseLrc(lrc);
+        QCOMPARE(lines.size(), 10'000); // at most
+        QVERIFY(lines.first().text == words);
+        // One copy of the words per line, not per time.
+        QVERIFY(lines[0].text.constData() == lines[99].text.constData());
+
+        // Minutes too large to count in milliseconds: not a time.
+        QVERIFY(parseLrc(u"[99999999999999999:00] words"_s).isEmpty());
     }
 
     void findsTheLineSung()

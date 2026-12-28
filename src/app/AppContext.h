@@ -90,6 +90,10 @@ public:
     TrackListModel *queue() const { return m_queueModel; }
     int queuePosition() const { return m_queue.position(); }
 
+    //! `text`, shown as written by components whose textFormat is not ours
+    //! to set (menus, notifications, page titles, placeholder messages).
+    Q_INVOKABLE static QString plain(const QString &text);
+
     //! Plays `row`, then the rest of the list, shuffled if that is on.
     Q_INVOKABLE void play(TrackListModel *model, int row);
     //! Plays the whole list, from the top or shuffled.

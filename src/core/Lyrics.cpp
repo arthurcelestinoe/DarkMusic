@@ -12,10 +12,21 @@ using namespace Qt::StringLiterals;
 namespace DarkMusic
 {
 
+namespace
+{
+// Lyrics are written by anyone (LRCLIB takes them without an account). A song
+// repeats a line at a few times, a chorus perhaps a dozen; these bounds are far
+// past any song, and keep a made-up text from taking all the memory, or the
+// time: a line with more times than this is not read further.
+constexpr int MaxTimesPerLine = 100;
+constexpr qsizetype MaxLines = 10'000;
+}
+
 QList<LyricLine> parseLrc(QStringView lrc)
 {
-    // [mm:ss], [mm:ss.x], [mm:ss.xx] or [mm:ss.xxx]; also ':' before the fraction.
-    static const QRegularExpression tag(u"^\\[(\\d+):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]"_s);
+    // [mm:ss], [mm:ss.x], [mm:ss.xx] or [mm:ss.xxx]; also ':' before the
+    // fraction. Minutes are bounded so that the milliseconds cannot overflow.
+    static const QRegularExpression tag(u"^\\[(\\d{1,5}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]"_s);
     QList<LyricLine> lines;
     for (QStringView line : lrc.tokenize(u'\n')) {
         line = line.trimmed();
@@ -27,11 +38,19 @@ QList<LyricLine> parseLrc(QStringView lrc)
                 // ".5" is half a second, ".05" a twentieth.
                 ms += fraction.toLongLong() * (fraction.size() == 1 ? 100 : fraction.size() == 2 ? 10 : 1);
             }
+            if (times.size() == MaxTimesPerLine) {
+                times.clear(); // not a line of a song
+                break;
+            }
             times.append(ms);
             line = line.sliced(match.capturedLength()).trimmed();
         }
+        const QString text = line.toString(); // shared by every time of the line
         for (const qint64 ms : std::as_const(times)) {
-            lines.append({ms, line.toString()});
+            if (lines.size() == MaxLines) {
+                break;
+            }
+            lines.append({ms, text});
         }
     }
     std::ranges::stable_sort(lines, {}, &LyricLine::timeMs);

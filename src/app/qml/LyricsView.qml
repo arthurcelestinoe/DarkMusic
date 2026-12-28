@@ -54,6 +54,7 @@ Item {
             height: view.synced ? list.height / 2 - Kirigami.Units.gridUnit * 2 : 0
         }
         footer: Controls.Label {
+            textFormat: Text.PlainText
             width: ListView.view.width
             topPadding: Kirigami.Units.gridUnit
             bottomPadding: view.synced ? list.height / 2 : Kirigami.Units.gridUnit
@@ -76,6 +77,7 @@ Item {
         }
 
         delegate: Controls.Label {
+            textFormat: Text.PlainText
             id: lyricLine
 
             required property int index

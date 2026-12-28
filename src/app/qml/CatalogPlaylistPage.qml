@@ -26,7 +26,7 @@ Kirigami.ScrollablePage {
     readonly property bool saved: (details?.savedId ?? 0) > 0
     readonly property bool loaded: !!details && !details.busy && !details.errorString
 
-    title: details?.title || initialTitle
+    title: App.plain(details?.title || initialTitle)
 
     actions: [
         Kirigami.Action {
@@ -103,6 +103,7 @@ Kirigami.ScrollablePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     level: 1
                     text: page.details?.title ?? ""
                     wrapMode: Text.Wrap
@@ -111,12 +112,14 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: page.details?.author ?? ""
                     visible: text.length > 0
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: page.details?.info ?? ""
                     visible: text.length > 0
                     wrapMode: Text.Wrap
@@ -125,6 +128,7 @@ Kirigami.ScrollablePage {
                 }
                 // Can be long: a few lines, the rest on a tap.
                 Controls.Label {
+                    textFormat: Text.PlainText
                     id: description
                     property bool expanded: false
                     text: page.details?.description ?? ""
@@ -158,7 +162,7 @@ Kirigami.ScrollablePage {
             visible: !!page.details?.errorString
             icon.name: "dialog-error"
             text: i18n("The playlist could not be loaded")
-            explanation: page.details?.errorString ?? ""
+            explanation: App.plain(page.details?.errorString ?? "")
             helpfulAction: Kirigami.Action {
                 text: i18n("Try again")
                 icon.name: "view-refresh"

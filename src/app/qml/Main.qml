@@ -108,7 +108,7 @@ Kirigami.ApplicationWindow {
     function openSongs(songsId, name) {
         hideNowPlaying();
         const details = App.catalogPlaylist(songsId);
-        pageStack.push(songsPageComponent, {details: details, tracks: details.tracks, title: i18n("Songs by %1", name)});
+        pageStack.push(songsPageComponent, {details: details, tracks: details.tracks, title: App.plain(i18n("Songs by %1", name))});
     }
 
     Component {
@@ -174,7 +174,7 @@ Kirigami.ApplicationWindow {
             root.openCatalog(kind, itemId, title);
         }
         function onFavoriteRemoved(title) {
-            root.showPassiveNotification(i18n("Removed “%1” from favorites", title), "long", i18n("Undo"), () => App.undoRemoveFavorite());
+            root.showPassiveNotification(App.plain(i18n("Removed “%1” from favorites", title)), "long", i18n("Undo"), () => App.undoRemoveFavorite());
         }
     }
 
@@ -184,16 +184,16 @@ Kirigami.ApplicationWindow {
             addToPlaylistDialog.open();
         }
         function onTrackAdded(title, playlist) {
-            root.showPassiveNotification(i18n("Added “%1” to %2", title, playlist));
+            root.showPassiveNotification(App.plain(i18n("Added “%1” to %2", title, playlist)));
         }
         function onTrackAlreadyThere(title, playlist) {
-            root.showPassiveNotification(i18n("“%1” is already in %2", title, playlist));
+            root.showPassiveNotification(App.plain(i18n("“%1” is already in %2", title, playlist)));
         }
         function onTrackRemoved(title, playlist) {
-            root.showPassiveNotification(i18n("Removed “%1” from %2", title, playlist), "long", i18n("Undo"), () => App.playlists.undoRemoveTrack());
+            root.showPassiveNotification(App.plain(i18n("Removed “%1” from %2", title, playlist)), "long", i18n("Undo"), () => App.playlists.undoRemoveTrack());
         }
         function onSorted(playlist) {
-            root.showPassiveNotification(i18n("Sorted %1", playlist), "long", i18n("Undo"), () => App.playlists.undoSort());
+            root.showPassiveNotification(App.plain(i18n("Sorted %1", playlist)), "long", i18n("Undo"), () => App.playlists.undoSort());
         }
         function onFailed() {
             root.showPassiveNotification(i18n("The playlist could not be changed"));
@@ -229,7 +229,7 @@ Kirigami.ApplicationWindow {
     Kirigami.PromptDialog {
         id: deletePlaylistDialog
         title: i18n("Delete playlist?")
-        subtitle: i18n("“%1” will be deleted. This cannot be undone.", App.playlists.openName)
+        subtitle: App.plain(i18n("“%1” will be deleted. This cannot be undone.", App.playlists.openName))
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: Kirigami.Action {
             text: i18n("Delete")
@@ -353,7 +353,7 @@ Kirigami.ApplicationWindow {
 
         TrackListPage {
             id: playlistPage
-            title: App.playlists.openName
+            title: App.plain(App.playlists.openName)
             tracks: App.playlists.openTracks
             emptyText: i18n("This playlist is empty")
             removable: true

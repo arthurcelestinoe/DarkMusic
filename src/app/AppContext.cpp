@@ -79,6 +79,17 @@ AppContext *AppContext::create(QQmlEngine *, QJSEngine *)
     return s_instance;
 }
 
+QString AppContext::plain(const QString &text)
+{
+    // Qt shows text that looks like HTML as HTML (Text.AutoText), and loads
+    // the images it names from anywhere: titles and lyrics come from anyone. A
+    // word joiner after each '<', unseen, keeps any of it from reading as a tag
+    // (Qt::mightBeRichText(), and the HTML parsers after it).
+    QString shown = text;
+    shown.replace(u'<', u"<\u2060"_s);
+    return shown;
+}
+
 bool AppContext::currentIsFavorite() const
 {
     return m_library->isFavorite(m_player->currentTrack().videoId);

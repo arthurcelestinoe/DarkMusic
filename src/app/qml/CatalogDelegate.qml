@@ -44,11 +44,13 @@ Controls.ItemDelegate {
             spacing: 0
 
             Controls.Label {
+                textFormat: Text.PlainText
                 text: row.title
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
             Controls.Label {
+                textFormat: Text.PlainText
                 text: row.subtitle
                 visible: text.length > 0
                 elide: Text.ElideRight

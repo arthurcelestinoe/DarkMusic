@@ -115,6 +115,7 @@ Controls.ItemDelegate {
             spacing: 0
 
             Controls.Label {
+                textFormat: Text.PlainText
                 text: trackRow.title
                 font.bold: trackRow.current
                 color: trackRow.current ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
@@ -122,6 +123,7 @@ Controls.ItemDelegate {
                 Layout.fillWidth: true
             }
             Controls.Label {
+                textFormat: Text.PlainText
                 text: trackRow.album && trackRow.showAlbum ? trackRow.artists + " · " + trackRow.album : trackRow.artists
                 elide: Text.ElideRight
                 opacity: 0.7
@@ -130,6 +132,7 @@ Controls.ItemDelegate {
         }
 
         Controls.Label {
+            textFormat: Text.PlainText
             text: Math.floor(trackRow.duration / 60) + ":" + String(trackRow.duration % 60).padStart(2, "0")
             opacity: 0.7
             visible: trackRow.duration > 0

@@ -41,7 +41,8 @@ abandoned original by anandnet.
 | `./dev.sh test` | Runs ctest. |
 | `./dev.sh run <cmd>` | Runs a command in the container with display, audio and the host's Qt theme, e.g. `./dev.sh run build/bin/darkmusic`. |
 | `./dev.sh android-setup` | Bootstraps KDE Craft and our dependencies into the `darkmusic-craft` volume. |
-| `./dev.sh apk` | Builds the arm64 APK, debug-signed: `build-android/darkmusic-arm64-debug.apk`. |
+| `./dev.sh apk` | Builds the arm64 APK: `build-android/darkmusic-arm64-debug.apk`, debug-signed, and an unsigned one for `sign-apk`. |
+| `./dev.sh sign-apk` | Signs that APK with the release key, without network (see "Packaging and releases"). |
 | `./dev.sh android-shell` | A shell inside the Craft environment. |
 | `./dev.sh package <kind> [image]` | Builds a release package into `dist/`, as CI does: `deb`, `rpm`, `arch` or `appimage`. |
 
@@ -144,11 +145,20 @@ the same scripts.
   variable `KDE_IMAGES_ON_GHCR` to `true` (Settings › Secrets and variables ›
   Actions › Variables).
 - **Building the AppImage and APK locally** for a release: `./dev.sh package appimage`,
-  and `./dev.sh apk` with `DARKMUSIC_KEYSTORE` (the keystore's path),
-  `DARKMUSIC_KEYSTORE_PASSWORD`, `DARKMUSIC_KEY_ALIAS` and `DARKMUSIC_KEY_PASSWORD`
-  in the environment, which gives `build-android/DarkMusic-<version>-arm64.apk`.
-- **The APK's release key** comes from the `ANDROID_KEYSTORE*` secrets (see the
-  workflow). A tag without them fails rather than publish a debug-signed APK.
+  `./dev.sh apk`, then `./dev.sh sign-apk` with `DARKMUSIC_KEYSTORE` (the
+  keystore's path), `DARKMUSIC_KEYSTORE_PASSWORD`, `DARKMUSIC_KEY_ALIAS` and
+  `DARKMUSIC_KEY_PASSWORD` in the environment. That gives
+  `build-android/DarkMusic-<version>-arm64.apk`.
+- **The release key never meets the build.** Craft, Gradle and what they
+  download could read anything in their container, so `build-apk.sh` makes an
+  unsigned APK and `sign-apk.sh` signs it apart, running only zipalign and
+  apksigner: in CI the `sign-apk` job, on tags only; locally `./dev.sh sign-apk`,
+  in a container without network. Keep it that way.
+- **The key's secrets** (`ANDROID_KEYSTORE`, base64, `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) belong to the `release`
+  environment (Settings › Environments), limited to tags `v*`, not to the
+  repository: then no other job, branch or manual run can read them. A tag
+  without them fails rather than publish a debug-signed APK.
 - **Minimum versions:** Qt 6.9 (`SafeArea`). Debian 13 has 6.8, so it gets the
   AppImage. Kirigami goes down to 6.16 (Leap 16.0): check before using newer
   Kirigami API, and guard it as in `TrackDelegate.qml`.

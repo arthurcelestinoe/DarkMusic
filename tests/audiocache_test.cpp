@@ -401,9 +401,37 @@ private Q_SLOTS:
         OfflineAudio again(dir.filePath(u"offline"_s), &resolver);
         QVERIFY(again.find(u"b"_s));
         again.setWanted({u"b"_s});
-        again.remove(u"b"_s);
+        again.redownload(u"b"_s);
         QTRY_VERIFY(again.find(u"b"_s));
         QCOMPARE(resolver.resolved.size(), 3);
+    }
+
+    void replacesAnUndecodableFileOnlyWithAWholeOne()
+    {
+        QTemporaryDir dir;
+        Upstream upstream;
+        upstream.content = noise(300'000);
+        FakeResolver resolver;
+        resolver.urls[u"a"_s] = upstream.url();
+        const QString file = dir.filePath(u"offline/a.audio"_s);
+        QDir().mkpath(dir.filePath(u"offline"_s));
+        touch(file, "not audio");
+        OfflineAudio offline(dir.filePath(u"offline"_s), &resolver);
+        offline.setWanted({u"a"_s});
+        QVERIFY(offline.find(u"a"_s));
+
+        // No network: not offered meanwhile, but not lost either.
+        resolver.failures[u"a"_s] = 1;
+        offline.redownload(u"a"_s);
+        QVERIFY(!offline.find(u"a"_s));
+        QTRY_COMPARE(resolver.invalidated.size(), 1);
+        QCOMPARE(contents(file), "not audio");
+        // The fault may not have been the file's: offered again next run.
+        QVERIFY(OfflineAudio(dir.filePath(u"offline"_s), &resolver).find(u"a"_s));
+
+        offline.resetNetwork(); // tries again
+        QTRY_VERIFY(offline.find(u"a"_s));
+        QVERIFY(contents(file) == upstream.content);
     }
 
     void copiesWhatWasPlayedLately()
@@ -464,10 +492,15 @@ private Q_SLOTS:
         QCOMPARE(played->source, u"offline"_s);
         QCOMPARE(played->audio.first().url, QUrl::fromLocalFile(*offline.find(u"a"_s)));
 
-        // Would not play: downloaded again.
+        // A URL failing says nothing about the file, which may be all there is.
         resolver.invalidate(u"a"_s);
-        cache.remove(u"a"_s);
+        QVERIFY(offline.find(u"a"_s));
+        QVERIFY(cache.find(u"a"_s));
+
+        // Would not decode: downloaded again, and not copied from the cache.
+        resolver.invalidateAudio(u"a"_s);
         QVERIFY(!offline.find(u"a"_s));
+        QVERIFY(!cache.find(u"a"_s));
     }
 };
 

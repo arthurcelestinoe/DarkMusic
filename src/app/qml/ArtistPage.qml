@@ -22,7 +22,7 @@ Kirigami.ScrollablePage {
 
     Component.onCompleted: details = App.artist(artistId)
 
-    title: details?.name || initialTitle
+    title: App.plain(details?.name || initialTitle)
 
     actions: [
         Kirigami.Action {
@@ -67,6 +67,7 @@ Kirigami.ScrollablePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     level: 1
                     text: page.details?.name ?? ""
                     wrapMode: Text.Wrap
@@ -74,6 +75,7 @@ Kirigami.ScrollablePage {
                 }
                 // Long: a few lines, the rest on a tap.
                 Controls.Label {
+                    textFormat: Text.PlainText
                     id: description
                     property bool expanded: false
                     text: page.details?.description ?? ""
@@ -92,6 +94,7 @@ Kirigami.ScrollablePage {
         }
 
         Kirigami.Heading {
+            textFormat: Text.PlainText
             level: 2
             text: i18n("Top songs")
             visible: (page.details?.topSongs.count ?? 0) > 0
@@ -140,7 +143,7 @@ Kirigami.ScrollablePage {
             visible: !!page.details?.errorString
             icon.name: "dialog-error"
             text: i18n("The artist could not be loaded")
-            explanation: page.details?.errorString ?? ""
+            explanation: App.plain(page.details?.errorString ?? "")
             helpfulAction: Kirigami.Action {
                 text: i18n("Try again")
                 icon.name: "view-refresh"

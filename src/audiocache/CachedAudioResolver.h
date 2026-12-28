@@ -26,6 +26,7 @@ public:
     //! Also drops the saved audio (cached or offline, which is downloaded
     //! again): the player could not play it.
     void invalidate(const QString &videoId) override;
+    void invalidateAudio(const QString &videoId) override;
 
 private:
     StreamResolver *m_inner;

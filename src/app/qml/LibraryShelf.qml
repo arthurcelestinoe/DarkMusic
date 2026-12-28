@@ -26,6 +26,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         Kirigami.Heading {
+            textFormat: Text.PlainText
             level: 2
             text: shelf.title
             elide: Text.ElideRight
@@ -40,6 +41,7 @@ ColumnLayout {
     }
 
     Controls.Label {
+        textFormat: Text.PlainText
         text: shelf.emptyText
         visible: shelf.tracks.count === 0
         opacity: 0.7
@@ -109,11 +111,13 @@ ColumnLayout {
                     }
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: card.title
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
                 Controls.Label {
+                    textFormat: Text.PlainText
                     text: card.artists
                     font: Kirigami.Theme.smallFont
                     elide: Text.ElideRight

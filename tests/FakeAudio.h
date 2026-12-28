@@ -45,6 +45,7 @@ public:
     QHash<QString, QUrl> urls;
     QStringList resolved;
     QStringList invalidated;
+    QStringList invalidatedAudio; //!< also in invalidated
     QHash<QString, int> failures; //!< how many resolves of an id fail first
     bool manual = false;
     QList<std::pair<QString, std::shared_ptr<QPromise<Answer>>>> pending;
@@ -64,6 +65,11 @@ public:
     void invalidate(const QString &videoId) override
     {
         invalidated.append(videoId);
+    }
+    void invalidateAudio(const QString &videoId) override
+    {
+        invalidatedAudio.append(videoId);
+        StreamResolver::invalidateAudio(videoId);
     }
     void answer()
     {
