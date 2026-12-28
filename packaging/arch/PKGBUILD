@@ -7,7 +7,7 @@
 # Maintainer: Arthur Celestino <arthurcelestinoe at users dot noreply dot github dot com>
 
 pkgname=darkmusic
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='YouTube Music client built with Qt 6 and Kirigami'
 arch=('x86_64' 'aarch64')

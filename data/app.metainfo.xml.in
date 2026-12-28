@@ -34,6 +34,22 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.1" date="2026-12-28">
+      <description>
+        <p>Fixes from a security review, and for playback and offline playlists:</p>
+        <ul>
+          <li>Titles and lyrics are always shown as plain text</li>
+          <li>Made-up lyrics can no longer freeze the app</li>
+          <li>A track that fails while paused stays paused, where it was</li>
+          <li>Without a network, the queue waits instead of skipping tracks</li>
+          <li>Offline downloads stop when the device is full, and a broken one is never kept</li>
+          <li>Playlists from the service are saved only when complete, and an update can be undone</li>
+          <li>A history that can be cleared</li>
+          <li>On Android, the app's data stays out of the system backup</li>
+          <li>On the desktop, a second copy of the app shows the first one</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-25"/>
   </releases>
 </component>
