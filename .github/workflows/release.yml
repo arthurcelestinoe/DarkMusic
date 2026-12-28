@@ -251,6 +251,11 @@ jobs:
           cd dist
           # Only the release-signed APK is published.
           rm -f -- *-unsigned.apk *-debug.apk
+          # GitHub turns '~' in a file name into '.' (darkmusic_0.1.1-1~ubuntu26.04):
+          # rename before the sums are made, or they name files that are not there.
+          for f in *~*; do
+              [ -e "$f" ] && mv -- "$f" "${f//\~/.}"
+          done
           # The published PKGBUILD is built with `makepkg -si`: it checks the
           # tag's source archive, which GitHub serves the same from now on.
           curl -fsSL -o source.tar.gz "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
