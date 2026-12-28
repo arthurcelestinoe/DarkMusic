@@ -12,6 +12,7 @@
 #include "storage/Database.h"
 #include "storage/SqliteLibrary.h"
 
+#include <QFileInfo>
 #include <QMediaPlayer>
 #include <QNetworkAccessManager>
 #include <QPromise>
@@ -887,6 +888,10 @@ private Q_SLOTS:
         QTemporaryDir dir;
         const QString name = u"darkmusic-test-nolock-"_s + QString::number(QCoreApplication::applicationPid());
         QVERIFY(QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::ExeOwner));
+        if (QFileInfo(dir.path()).isWritable()) {
+            QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            QSKIP("Permissions do not apply (root, as in package builds): the first copy would get the lock");
+        }
         SingleInstance first(dir.path(), name);
         QVERIFY(first.acquire());
         QSignalSpy activated(&first, &SingleInstance::activationRequested);
@@ -904,6 +909,10 @@ private Q_SLOTS:
         // the user no way to free the space.
         QTemporaryDir dir;
         QVERIFY(QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::ExeOwner));
+        if (QFileInfo(dir.path()).isWritable()) {
+            QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            QSKIP("Permissions do not apply (root, as in package builds)");
+        }
         SingleInstance instance(dir.path(), u"darkmusic-test-readonly-"_s + QString::number(QCoreApplication::applicationPid()));
         QVERIFY(instance.acquire());
         QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
