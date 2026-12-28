@@ -121,6 +121,7 @@ public:
     //! `cover` at about `size` pixels, to ask for no more than is shown.
     Q_INVOKABLE QUrl coverAtSize(const QUrl &cover, int size) const;
 
+    Q_INVOKABLE void clearHistory();
     Q_INVOKABLE void toggleFavorite(TrackListModel *model, int row);
     Q_INVOKABLE void toggleCurrentFavorite();
     Q_INVOKABLE void choosePlaylistForCurrent();
@@ -146,6 +147,8 @@ private:
     void setFavorite(const DarkMusic::Track &track, bool favorite);
     void startQueue(const DarkMusic::TrackList &tracks, int row, bool shuffle);
     void playCurrent(bool repeating = false);
+    //! Goes on to the next track when the current one cannot be played.
+    void skipUnplayable();
     void preloadUpcoming();
     QVariantList linksFor(const DarkMusic::Track &track) const;
     void findLinks(const DarkMusic::Track &track);
@@ -166,6 +169,8 @@ private:
     TrackListModel *m_queueModel;
     bool m_repeatTrack = false;
     bool m_repeating = false; //!< playing again by itself, not by request
+    static constexpr int MaxUnplayableInARow = 3;
+    int m_unplayableInARow = 0; //!< tracks skipped since one was played or chosen
     struct Removed {
         DarkMusic::Track track;
         QDateTime addedAt;

@@ -226,6 +226,31 @@ Kirigami.ApplicationWindow {
         onNameAccepted: name => App.playlists.renameOpen(name)
     }
 
+    // On both pages made of it: "Recently played" and "Most played".
+    Kirigami.Action {
+        id: clearHistoryAction
+        text: i18n("Clear history")
+        icon.name: "edit-clear-history"
+        enabled: App.history.count > 0
+        displayHint: Kirigami.DisplayHint.AlwaysHide
+        onTriggered: clearHistoryDialog.open()
+    }
+
+    Kirigami.PromptDialog {
+        id: clearHistoryDialog
+        title: i18n("Clear history?")
+        subtitle: i18n("What you played is forgotten, and so are your most played songs. Favorites and playlists stay. This cannot be undone.")
+        standardButtons: Kirigami.Dialog.Cancel
+        customFooterActions: Kirigami.Action {
+            text: i18n("Clear")
+            icon.name: "edit-clear-history"
+            onTriggered: {
+                clearHistoryDialog.close();
+                App.clearHistory();
+            }
+        }
+    }
+
     Kirigami.PromptDialog {
         id: deletePlaylistDialog
         title: i18n("Delete playlist?")
@@ -311,6 +336,7 @@ Kirigami.ApplicationWindow {
             tracks: App.history
             emptyIcon: "view-history-symbolic"
             emptyText: i18n("Nothing played yet")
+            extraActions: clearHistoryAction
         }
 
         LibraryPage {
@@ -329,6 +355,7 @@ Kirigami.ApplicationWindow {
             tracks: App.mostPlayed
             emptyIcon: "view-media-chart"
             emptyText: i18n("Nothing played yet")
+            extraActions: clearHistoryAction
         }
 
         CollectionPage {

@@ -3,6 +3,7 @@
 
 #include "SearchParser.h"
 
+#include "Http.h"
 #include "JsonPath.h"
 
 #include <QJsonArray>
@@ -17,18 +18,22 @@ namespace DarkMusic::InnerTube
 
 int parseDuration(QStringView text)
 {
-    int seconds = 0;
+    // Up to h:mm:ss, and hours that keep the milliseconds within an int.
+    constexpr qint64 MaxSeconds = 500 * 3600;
+    qint64 seconds = 0;
     int parts = 0;
     for (const QStringView part : text.trimmed().tokenize(u':')) {
         bool ok = false;
-        const int value = part.toInt(&ok);
-        if (!ok || value < 0) {
+        const qint64 value = part.toLongLong(&ok);
+        if (!ok || value < 0 || value > MaxSeconds || ++parts > 3) {
             return -1;
         }
         seconds = seconds * 60 + value;
-        ++parts;
+        if (seconds > MaxSeconds) {
+            return -1;
+        }
     }
-    return parts >= 2 ? seconds : -1;
+    return parts >= 2 ? int(seconds) : -1;
 }
 
 QUrl coverUrl(const QString &url, int size)
@@ -36,7 +41,9 @@ QUrl coverUrl(const QString &url, int size)
     // "=w544-h544-l90-rj", or "=s1200" (covers of users' playlists).
     static const QRegularExpression pattern(u"=w\\d+-h\\d+(?=-|$)"_s);
     static const QRegularExpression square(u"=s\\d+(?=-|$)"_s);
-    return QUrl(QString(url).replace(pattern, u"=w%1-h%1"_s.arg(size)).replace(square, u"=s%1"_s.arg(size)));
+    QUrl result(QString(url).replace(pattern, u"=w%1-h%1"_s.arg(size)).replace(square, u"=s%1"_s.arg(size)));
+    // The cover is fetched, by QML and for the media notification.
+    return isWebUrl(result) ? result : QUrl();
 }
 
 namespace

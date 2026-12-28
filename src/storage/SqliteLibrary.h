@@ -13,6 +13,9 @@ class SqliteLibrary : public Library
 {
     Q_OBJECT
 public:
+    //! Plays kept in the history; the oldest go first.
+    static constexpr int MaxHistoryPlays = 50'000;
+
     explicit SqliteLibrary(Database *database, QObject *parent = nullptr);
 
     bool isFavorite(const QString &videoId) const override;
@@ -39,6 +42,7 @@ public:
     Result<QStringList> offlineTracks() const override;
 
     void recordPlay(const Track &track) override;
+    void clearHistory() override;
     TrackList recentlyPlayed(int limit = 100) const override;
     TrackList mostPlayed(int limit = 100) const override;
 

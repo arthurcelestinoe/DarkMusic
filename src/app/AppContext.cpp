@@ -53,6 +53,8 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
             Q_EMIT currentTrackLinksChanged();
         }
     });
+    // Queued: not from inside the player's own handlers.
+    connect(m_player, &Player::unplayable, this, &AppContext::skipUnplayable, Qt::QueuedConnection);
     connect(m_player, &Player::trackStarted, this, [this](const Track &track) {
         // One song on repeat all day would otherwise lead "most played".
         if (!m_repeating) {
@@ -65,6 +67,20 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
             playCurrent(m_repeatTrack);
         }
     });
+}
+
+void AppContext::skipUnplayable()
+{
+    // A few in a row: rather something wrong with all of them (the service
+    // refusing every request) than tracks to run through to the end.
+    const int inARow = m_unplayableInARow + 1;
+    if (m_player->state() != Player::State::Error || inARow >= MaxUnplayableInARow) {
+        return;
+    }
+    if (m_queue.next()) {
+        playCurrent();
+        m_unplayableInARow = inARow;
+    }
 }
 
 void AppContext::setInstance(AppContext *instance)
@@ -107,6 +123,7 @@ void AppContext::startQueue(const TrackList &tracks, int row, bool shuffle)
 
 void AppContext::playCurrent(bool repeating)
 {
+    m_unplayableInARow = 0; // what plays now was chosen, or came after one that played
     m_repeating = repeating;
     if (const Track *track = m_queue.current()) {
         m_player->play(*track);
@@ -305,6 +322,11 @@ void AppContext::setFavorite(const Track &track, bool favorite)
     if (!favorite) {
         Q_EMIT favoriteRemoved(track.title);
     }
+}
+
+void AppContext::clearHistory()
+{
+    m_library->clearHistory();
 }
 
 void AppContext::toggleFavorite(TrackListModel *model, int row)

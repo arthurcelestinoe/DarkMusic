@@ -5,6 +5,7 @@
 // server standing in for YouTube.
 
 #include "core/StreamManifest.h"
+#include "providers/innertube/Http.h"
 #include "providers/innertube/CatalogParser.h"
 #include "providers/innertube/ClientProfile.h"
 #include "providers/innertube/JsonPath.h"
@@ -137,6 +138,8 @@ private:
             } else {
                 reply(socket, "200 OK", fixture("browse_playlist_continuation.json"));
             }
+        } else if (target.startsWith("/huge")) {
+            reply(socket, "200 OK", QByteArray(MaxResponseBytes + 1, ' '));
         } else if (target.startsWith("/sw.js_data")) {
             ++visitorFetches;
             reply(socket, "200 OK", fixture("sw_js_data.txt"));
@@ -396,6 +399,10 @@ private Q_SLOTS:
         QCOMPARE(parseDuration(u"1:02:03"), 3723);
         QCOMPARE(parseDuration(u"Song"), -1);
         QCOMPARE(parseDuration(u"2024"), -1);
+        QCOMPARE(parseDuration(u"99999999999:00"), -1); // no overflow
+        QCOMPARE(parseDuration(u"9999:00:00"), -1);
+        QCOMPARE(parseDuration(u"1:1:1:1"), -1);
+        QCOMPARE(parseDuration(u"10:00:00"), 36000);
     }
 
     void coverUrls()
@@ -406,6 +413,40 @@ private Q_SLOTS:
         QCOMPARE(coverUrl(u"https://yt3.googleusercontent.com/abc=w360-h360-l90-rj"_s, 720),
                  QUrl(u"https://yt3.googleusercontent.com/abc=w720-h720-l90-rj"_s));
         QCOMPARE(coverUrl(u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_s), QUrl(u"https://i.ytimg.com/vi/abc/hqdefault.jpg"_s));
+        // Only what is fetched over https.
+        QCOMPARE(coverUrl(u"file:///etc/hostname"_s), QUrl());
+        QCOMPARE(coverUrl(u"http://yt3.googleusercontent.com/abc=w120-h120"_s), QUrl());
+        QCOMPARE(coverUrl(u"data:image/png;base64,AAAA"_s), QUrl());
+    }
+
+    void playsOnlyWebStreams()
+    {
+        QJsonObject doc = QJsonDocument::fromJson(fixture("player_ok.json")).object();
+        QJsonObject streaming = doc[u"streamingData"_s].toObject();
+        QJsonArray formats = streaming[u"adaptiveFormats"_s].toArray();
+        for (qsizetype i = 0; i < formats.size(); ++i) {
+            QJsonObject format = formats[i].toObject();
+            if (format.contains(u"url"_s)) {
+                format[u"url"_s] = u"file:///etc/hostname?expire=1800000000"_s;
+                formats[i] = format;
+            }
+        }
+        streaming[u"adaptiveFormats"_s] = formats;
+        doc[u"streamingData"_s] = streaming;
+        const auto manifest = parsePlayerResponse(QJsonDocument(doc).toJson(), u"ios"_s);
+        QVERIFY(!manifest);
+        QCOMPARE(manifest.error().kind, Error::Kind::NoStreams);
+    }
+
+    void cutsOffHugeReplies()
+    {
+        FakeYouTube fake;
+        QNetworkAccessManager network;
+        auto future = collect(network.get(QNetworkRequest(fake.url(u"/huge"_s))));
+        QVERIFY(QTest::qWaitFor([&] { return future.isFinished(); }, 20'000));
+        QVERIFY(!future.result().ok());
+        QVERIFY(future.result().body.isEmpty());
+        QVERIFY2(future.result().errorString.contains(u"larger"_s), qPrintable(future.result().errorString));
     }
 
     void albumSearch()

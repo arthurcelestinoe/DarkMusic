@@ -73,6 +73,7 @@ public:
     virtual TrackList recentlyPlayed(int limit = 100) const = 0;
     //! Distinct tracks, most plays first; ties go to the most recent.
     virtual TrackList mostPlayed(int limit = 100) const = 0;
+    virtual void clearHistory() = 0;
 
 Q_SIGNALS:
     void favoritesChanged();

@@ -101,6 +101,7 @@ if(ANDROID)
         list-remove
         edit-rename
         edit-delete
+        edit-clear-history
         dialog-cancel
         dialog-close
         media-playback-start

@@ -31,6 +31,10 @@ static constexpr int StallTimeoutMs = 15'000;
 // means the track was skipped: do not spend data on the rest.
 static constexpr int AbandonedAfterMs = 5'000;
 static constexpr qint64 SocketBufferBytes = 256 * 1024;
+// Other apps on the device can connect too. A player opens a few connections,
+// and sends its request at once.
+static constexpr int MaxConnections = 32;
+static constexpr int RequestTimeoutMs = 10'000;
 
 struct Client {
     QPointer<QTcpSocket> socket;
@@ -49,6 +53,7 @@ struct Entry {
     bool complete = false;
     int resumes = 0;
     bool resuming = false;
+    quint64 abandoned = 0; //!< counts disconnections: only the last one's timer counts
     QPointer<QNetworkReply> reply;
     QList<std::shared_ptr<Client>> clients;
 };
@@ -122,7 +127,20 @@ private:
     void accept(QTcpSocket *socket)
     {
         connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        if (m_connections >= MaxConnections) {
+            socket->abort();
+            return;
+        }
+        ++m_connections;
+        connect(socket, &QObject::destroyed, this, [this] {
+            --m_connections;
+        });
         auto request = std::make_shared<QByteArray>();
+        QTimer::singleShot(RequestTimeoutMs, socket, [socket, request] {
+            if (!request->endsWith("\r\n\r\n")) {
+                socket->abort();
+            }
+        });
         connect(socket, &QTcpSocket::readyRead, this, [this, socket, request] {
             if (request->endsWith("\r\n\r\n")) {
                 return; // one request per connection
@@ -382,8 +400,8 @@ private:
         if (entry->complete || !entry->clients.isEmpty()) {
             return;
         }
-        QTimer::singleShot(AbandonedAfterMs, this, [entry] {
-            if (!entry->complete && entry->clients.isEmpty()) {
+        QTimer::singleShot(AbandonedAfterMs, this, [entry, abandoned = ++entry->abandoned] {
+            if (abandoned == entry->abandoned && !entry->complete && entry->clients.isEmpty()) {
                 reset(entry);
             }
         });
@@ -393,6 +411,7 @@ private:
     QString m_token;
     QNetworkAccessManager *m_network = nullptr;
     QTcpServer *m_server = nullptr;
+    int m_connections = 0;
     QHash<QString, EntryPtr> m_entries;
     QStringList m_order; //!< least recently published first
 };

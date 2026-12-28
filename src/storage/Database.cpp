@@ -4,6 +4,7 @@
 #include "Database.h"
 
 #include <QDir>
+#include <QFile>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -114,7 +115,16 @@ QString Database::defaultPath()
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dir);
-    return dir + u"/darkmusic.sqlite"_s;
+    // The library, history and offline audio are nobody else's business, and
+    // the home directory may be readable by other users. (Android keeps app
+    // data private anyway.) SQLite gives the -wal and -shm files the database's
+    // permissions.
+    QFile::setPermissions(dir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    const QString path = dir + u"/darkmusic.sqlite"_s;
+    if (QFile file(path); file.open(QIODevice::ReadWrite)) {
+        file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+    }
+    return path;
 }
 
 Result<std::unique_ptr<Database>> Database::open(const QString &path)
@@ -158,6 +168,12 @@ int Database::schemaVersion() const
 Result<void> Database::migrate()
 {
     QSqlDatabase db = connection();
+    // Made by a newer DarkMusic: this one would read and write it by an older
+    // schema, and could spoil the library for when the newer one comes back.
+    if (const int found = schemaVersion(); found > Migrations.size()) {
+        return fail(Error::Kind::Storage,
+                    u"the library is from a newer version of DarkMusic (schema %1; this version knows up to %2)"_s.arg(found).arg(Migrations.size()));
+    }
     for (int version = schemaVersion(); version < Migrations.size(); ++version) {
         if (!db.transaction()) {
             return fail(Error::Kind::Config, u"migration %1: cannot begin: %2"_s.arg(version + 1).arg(db.lastError().text()));

@@ -14,6 +14,8 @@ using namespace DarkMusic;
 static constexpr int CoverSize = 512;
 // The controls move the position on by themselves; correct them beyond this.
 static constexpr qint64 MaxDriftMs = 1'500;
+static constexpr int CoverTimeoutMs = 15'000;
+static constexpr qint64 MaxCoverBytes = 4 << 20;
 
 static MediaControls::Status statusOf(Player::State state)
 {
@@ -95,7 +97,15 @@ void MediaControlsBridge::fetchCover()
     if (cover.isEmpty()) {
         return;
     }
-    QNetworkReply *reply = m_network->get(QNetworkRequest(cover));
+    QNetworkRequest request(cover);
+    request.setTransferTimeout(CoverTimeoutMs);
+    QNetworkReply *reply = m_network->get(request);
+    // A cover of a few hundred pixels is tens of KiB; this one is not one.
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received) {
+        if (received > MaxCoverBytes) {
+            reply->abort();
+        }
+    });
     connect(reply, &QNetworkReply::finished, this, [this, reply, cover] {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {

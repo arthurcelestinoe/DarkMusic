@@ -10,6 +10,7 @@
 #include <QDataStream>
 #include <QFile>
 #include <QHash>
+#include <QSet>
 #include <QPromise>
 #include <QTest>
 
@@ -47,6 +48,7 @@ public:
     QStringList invalidated;
     QStringList invalidatedAudio; //!< also in invalidated
     QHash<QString, int> failures; //!< how many resolves of an id fail first
+    QSet<QString> unplayable; //!< refused by the service
     bool manual = false;
     QList<std::pair<QString, std::shared_ptr<QPromise<Answer>>>> pending;
 
@@ -74,6 +76,11 @@ public:
     void answer()
     {
         for (const auto &[id, promise] : std::exchange(pending, {})) {
+            if (unplayable.contains(id)) {
+                promise->addResult(Answer(fail(Error::Kind::Unplayable, u"Video unavailable"_s)));
+                promise->finish();
+                continue;
+            }
             if (failures.value(id) > 0) {
                 --failures[id];
                 promise->addResult(Answer(fail(Error::Kind::Network, u"offline"_s)));

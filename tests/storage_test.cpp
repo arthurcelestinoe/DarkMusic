@@ -135,6 +135,21 @@ private Q_SLOTS:
         QCOMPARE(SqliteKeyValueStore(db->get()).value(u"k"_s), u"v"_s);
     }
 
+    void refusesALibraryFromANewerVersion()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(u"t.sqlite"_s);
+        {
+            auto db = Database::open(path);
+            QVERIFY(db.has_value());
+            QSqlQuery((*db)->connection()).exec(u"PRAGMA user_version = 99"_s);
+        }
+        const auto db = Database::open(path);
+        QVERIFY(!db);
+        QCOMPARE(db.error().kind, Error::Kind::Storage);
+        QVERIFY2(db.error().message.contains(u"newer"_s), qPrintable(db.error().message));
+    }
+
     void keyValueExpiry()
     {
         SqliteKeyValueStore kv(m_db.get());
@@ -191,6 +206,32 @@ private Q_SLOTS:
         QVERIFY(wait(resolver.resolve(u"v2"_s)));
         QVERIFY(wait(resolver.resolve(u"v2"_s)));
         QCOMPARE(inner.calls, 4);
+    }
+
+    void history()
+    {
+        SqliteLibrary library(m_db.get());
+        QSignalSpy changed(&library, &Library::historyChanged);
+        Track track;
+        track.videoId = u"v1"_s;
+        track.title = u"One"_s;
+        library.recordPlay(track);
+        library.recordPlay(track);
+        QCOMPARE(library.recentlyPlayed().size(), 1);
+
+        library.clearHistory();
+        QCOMPARE(changed.count(), 3);
+        QVERIFY(library.recentlyPlayed().isEmpty());
+        QVERIFY(library.mostPlayed().isEmpty());
+
+        // The oldest plays go past the limit.
+        QSqlQuery query(m_db->connection());
+        QVERIFY(query.exec(u"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %1)"
+                           " INSERT INTO history (video_id, played_at) SELECT 'v1', i FROM n"_s.arg(SqliteLibrary::MaxHistoryPlays)));
+        library.recordPlay(track);
+        QVERIFY(query.exec(u"SELECT COUNT(*), MIN(played_at) FROM history"_s) && query.next());
+        QCOMPARE(query.value(0).toInt(), SqliteLibrary::MaxHistoryPlays);
+        QCOMPARE(query.value(1).toInt(), 2);
     }
 
     void favorites()

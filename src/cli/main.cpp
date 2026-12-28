@@ -24,8 +24,11 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QNetworkAccessManager>
 #include <QTextStream>
+
+#include <utility>
 
 using namespace Qt::StringLiterals;
 using namespace DarkMusic;
@@ -33,9 +36,57 @@ using namespace DarkMusic;
 namespace
 {
 
+//! Standard output without control characters but newline and tab. Titles,
+//! lyrics and error messages come from the network, and the terminal would
+//! act on escape sequences in them (move the cursor, set the window title,
+//! and with some terminals more).
+class TerminalOutput : public QIODevice
+{
+public:
+    TerminalOutput()
+    {
+        if (m_stdout.open(stdout, QIODevice::WriteOnly | QIODevice::Unbuffered)) {
+            open(QIODevice::WriteOnly | QIODevice::Unbuffered);
+        }
+    }
+
+protected:
+    qint64 readData(char *, qint64) override
+    {
+        return -1;
+    }
+
+    qint64 writeData(const char *data, qint64 size) override
+    {
+        QByteArray clean;
+        clean.reserve(size + 1);
+        for (qint64 i = 0; i < size; ++i) {
+            const auto byte = static_cast<unsigned char>(data[i]);
+            // C1 controls (U+0080 to U+009F) are C2 80 to C2 9F in UTF-8.
+            if (std::exchange(m_afterC2, false)) {
+                if (byte >= 0x80 && byte <= 0x9f) {
+                    continue;
+                }
+                clean.append(char(0xc2));
+            }
+            if (byte == 0xc2) {
+                m_afterC2 = true;
+            } else if ((byte >= 0x20 && byte != 0x7f) || byte == '\n' || byte == '\t') {
+                clean.append(char(byte));
+            }
+        }
+        return m_stdout.write(clean) == clean.size() ? size : -1;
+    }
+
+private:
+    QFile m_stdout;
+    bool m_afterC2 = false;
+};
+
 QTextStream &out()
 {
-    static QTextStream stream(stdout);
+    static TerminalOutput terminal;
+    static QTextStream stream(&terminal);
     return stream;
 }
 

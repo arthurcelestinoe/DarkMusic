@@ -131,7 +131,9 @@ shift || true
 case "$cmd" in
     image) image ;;
     shell) run bash ;;
-    build) run bash -c 'cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && cmake --build build' ;;
+    # Four jobs unless told otherwise: with Ninja's default (one per thread and
+    # more) a full rebuild has frozen a 7 GB machine. Ninja ignores MAKEFLAGS.
+    build) run bash -c "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && cmake --build build -j ${CMAKE_BUILD_PARALLEL_LEVEL:-4}" ;;
     test)  run ctest --test-dir build --output-on-failure ;;
     run)   run "$@" ;;
     android-setup) android bash "$ROOT/packaging/android/setup.sh" ;;

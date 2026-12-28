@@ -144,6 +144,9 @@ void Player::setUpDeck(Deck &deck)
             return;
         }
         setState(State::Error, message);
+        if (error != QMediaPlayer::NetworkError) {
+            Q_EMIT unplayable();
+        }
     });
 }
 
@@ -218,6 +221,9 @@ void Player::resolve(Deck &deck, quint64 request, int attempt)
             if (&deck == m_active) {
                 m_resolveFailed.start();
                 setState(State::Error, manifest ? u"No playable audio stream"_s : manifest.error().message);
+                if (manifest || manifest.error().kind != Error::Kind::Network) {
+                    Q_EMIT unplayable();
+                }
             } else {
                 clearStandby();
             }

@@ -335,6 +335,44 @@ private Q_SLOTS:
         QCOMPARE(failed.count(), 1);
     }
 
+    void skipsWhatCannotBePlayed()
+    {
+        QTemporaryDir dir;
+        writeSilence(dir.filePath(u"long.wav"_s), 60'000);
+        FakeResolver resolver;
+        resolver.unplayable = {u"x1"_s, u"x2"_s, u"x3"_s, u"x4"_s};
+        resolver.urls[u"b"_s] = QUrl::fromLocalFile(dir.filePath(u"long.wav"_s));
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        NoProvider provider;
+        Player player(&resolver);
+        player.setResolveRetryDelay(1);
+        AppContext app(&provider, &library, &player);
+        TrackListModel list(&library);
+
+        list.setTracks({track(u"x1"_s), track(u"x2"_s), track(u"b"_s)});
+        app.play(&list, 0);
+        QTRY_COMPARE(player.currentTrack().videoId, u"b"_s);
+        QTRY_COMPARE(player.state(), Player::State::Playing);
+
+        // Three in a row: it stops there, rather than run through the rest.
+        list.setTracks({track(u"x1"_s), track(u"x2"_s), track(u"x3"_s), track(u"x4"_s), track(u"b"_s)});
+        app.play(&list, 0);
+        QTRY_COMPARE(player.currentTrack().videoId, u"x3"_s);
+        QTest::qWait(200);
+        QCOMPARE(player.currentTrack().videoId, u"x3"_s);
+        QCOMPARE(player.state(), Player::State::Error);
+
+        // Without the network, nothing is skipped: it waits for it.
+        resolver.failures[u"x9"_s] = 100;
+        list.setTracks({track(u"x9"_s), track(u"b"_s)});
+        app.play(&list, 0);
+        QTRY_COMPARE(player.state(), Player::State::Error);
+        QTest::qWait(200);
+        QCOMPARE(player.currentTrack().videoId, u"x9"_s);
+    }
+
     void queueRepeatAndShuffle()
     {
         QTemporaryDir dir;

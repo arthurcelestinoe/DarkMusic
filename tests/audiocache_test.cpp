@@ -323,6 +323,58 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(dir.filePath(u"a.part"_s)), 8000);
     }
 
+    void waitsForTheLastToLeave()
+    {
+        QTemporaryDir dir;
+        Upstream upstream;
+        upstream.content = noise(100'000);
+        upstream.holdAfter = 40'000;
+        AudioProxy proxy;
+        const QUrl url = proxy.publish(source(upstream, dir));
+        {
+            const auto reply = get(url);
+            QTRY_COMPARE(reply->bytesAvailable(), 40'000);
+            reply->abort();
+        }
+        QTest::qWait(3'000);
+        {
+            const auto reply = get(url, "1000-");
+            QTRY_COMPARE(reply->bytesAvailable(), 39'000);
+            QTest::qWait(1'000);
+            reply->abort();
+        }
+        // The first one's time is up, not the second's.
+        QTest::qWait(2'000);
+        QVERIFY(QFile::exists(dir.filePath(u"a.part"_s)));
+        QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(dir.filePath(u"a.part"_s)), 6000);
+    }
+
+    void boundsIdleConnections()
+    {
+        AudioProxy proxy;
+        QTemporaryDir dir;
+        Upstream upstream;
+        upstream.content = noise(1'000);
+        const QUrl url = proxy.publish(source(upstream, dir));
+        std::vector<std::unique_ptr<QTcpSocket>> sockets;
+        for (int i = 0; i < 40; ++i) {
+            sockets.push_back(std::make_unique<QTcpSocket>());
+            sockets.back()->connectToHost(QHostAddress::LocalHost, url.port());
+        }
+        const auto open = [&] {
+            return std::ranges::count_if(sockets, [](const auto &socket) {
+                return socket->state() == QAbstractSocket::ConnectedState;
+            });
+        };
+        QTRY_COMPARE(open(), 32);
+        // And none waits forever for a request.
+        QTRY_COMPARE_WITH_TIMEOUT(open(), 0, 12'000);
+        sockets.clear();
+        const auto reply = get(url, "0-0"); // room again
+        QTRY_VERIFY(reply->isFinished());
+        QCOMPARE(reply->error(), QNetworkReply::NoError);
+    }
+
     void playsThenPlaysFromDisk()
     {
         QTemporaryDir dir;

@@ -617,8 +617,17 @@ void SqliteLibrary::recordPlay(const Track &track)
         return;
     }
     Transaction transaction(m_database->connection());
+    // Years of listening, and still a small file. Older plays are let go,
+    // which counts them out of "most played" too.
     if (upsertTrack(track) && run(u"INSERT INTO history (video_id, played_at) VALUES (?, ?)"_s, {track.videoId, now()})
-        && transaction.commit()) {
+        && run(u"DELETE FROM history WHERE id <= (SELECT MAX(id) FROM history) - ?"_s, {MaxHistoryPlays}) && transaction.commit()) {
+        Q_EMIT historyChanged();
+    }
+}
+
+void SqliteLibrary::clearHistory()
+{
+    if (run(u"DELETE FROM history"_s, {})) {
         Q_EMIT historyChanged();
     }
 }

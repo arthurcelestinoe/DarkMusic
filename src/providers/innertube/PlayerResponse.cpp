@@ -3,6 +3,7 @@
 
 #include "PlayerResponse.h"
 
+#include "Http.h"
 #include "JsonPath.h"
 
 #include <QJsonArray>
@@ -75,6 +76,10 @@ Result<StreamManifest> parsePlayerResponse(const QByteArray &json, const QString
         const QString url = format[u"url"_s].toString();
         if (url.isEmpty()) {
             ciphered += format[u"signatureCipher"_s].isString() ? 1 : 0;
+            continue;
+        }
+
+        if (!isWebUrl(QUrl(url))) {
             continue;
         }
 

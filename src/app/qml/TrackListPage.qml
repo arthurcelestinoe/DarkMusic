@@ -42,20 +42,26 @@ Kirigami.ScrollablePage {
         return i18n("%1 h %2 min", Math.floor(minutes / 60), minutes % 60);
     }
 
-    actions: [
-        Kirigami.Action {
-            text: i18n("Play")
-            icon.name: "media-playback-start"
-            enabled: page.tracks.count > 0
-            onTriggered: App.playAll(page.tracks, false)
-        },
-        Kirigami.Action {
-            text: i18n("Shuffle")
-            icon.name: "media-playlist-shuffle"
-            enabled: page.tracks.count > 1
-            onTriggered: App.playAll(page.tracks, true)
-        }
-    ]
+    //! Actions of a page built on this one, after Play and Shuffle. (Setting
+    //! `actions` instead replaces those two.)
+    property list<Kirigami.Action> extraActions
+
+    Kirigami.Action {
+        id: playAction
+        text: i18n("Play")
+        icon.name: "media-playback-start"
+        enabled: page.tracks.count > 0
+        onTriggered: App.playAll(page.tracks, false)
+    }
+    Kirigami.Action {
+        id: shuffleAction
+        text: i18n("Shuffle")
+        icon.name: "media-playlist-shuffle"
+        enabled: page.tracks.count > 1
+        onTriggered: App.playAll(page.tracks, true)
+    }
+
+    actions: [playAction, shuffleAction].concat(Array.from(page.extraActions))
 
     ListView {
         id: list

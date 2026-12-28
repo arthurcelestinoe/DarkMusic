@@ -43,6 +43,7 @@
 using Application = QGuiApplication;
 #else
 #include <QApplication>
+#include <QMessageBox>
 using Application = QApplication;
 #endif
 
@@ -90,7 +91,11 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
 
     auto database = Storage::Database::open(Storage::Database::defaultPath());
     if (!database) {
-        qFatal("%s", qPrintable(database.error().message));
+        qCritical("%s", qPrintable(database.error().message));
+#ifndef Q_OS_ANDROID
+        QMessageBox::critical(nullptr, i18n("DarkMusic"), i18n("DarkMusic cannot open its library.") + u"\n\n"_s + database.error().message);
+#endif
+        return 1;
     }
     Storage::SqliteKeyValueStore settings(database->get());
     Storage::SqliteStreamCache streamCache(database->get());

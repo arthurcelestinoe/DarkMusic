@@ -87,6 +87,10 @@ Q_SIGNALS:
     //! The track played to its end. play() from here continues without the
     //! player passing through Idle.
     void finished();
+    //! The track cannot be played, for reasons of its own (the service
+    //! refuses it, its audio will not decode), unlike a network failure,
+    //! which retryLoading() gets over. After stateChanged() to Error.
+    void unplayable();
 
 private:
     //! A media player and what is loaded in it. One deck plays while the other
