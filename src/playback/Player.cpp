@@ -304,19 +304,18 @@ void Player::pause()
 
 void Player::resume()
 {
-    // Reloading after an error, to stay paused: play once loaded instead.
-    if (m_state == State::Loading && std::exchange(m_active->resumePaused, false)) {
-        if (m_active->loaded.isValid()) {
-            m_active->media->play();
-        }
+    if (m_state != State::Paused && m_state != State::Loading) {
         return;
     }
-    if (m_state != State::Paused) {
-        return;
+    // Reloading after an error, to stay paused (also paused again since): not
+    // any more, but play once loaded.
+    const bool resumePaused = std::exchange(m_active->resumePaused, false);
+    if (m_state == State::Loading && !resumePaused) {
+        return; // plays once loaded anyway
     }
     if (m_active->loaded.isValid()) {
         m_active->media->play();
-    } else {
+    } else if (m_state == State::Paused) {
         setState(State::Loading); // load() starts it
     }
 }

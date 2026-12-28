@@ -324,6 +324,18 @@ private Q_SLOTS:
         QTRY_VERIFY(m_player->state() == Player::State::Playing && m_player->position() > 10'000);
     }
 
+    void pauseAndPlayWhileReloadingAPausedTrack()
+    {
+        m_resolver->manual = true;
+        dropWhilePaused();
+        QTRY_COMPARE(m_resolver->pending.size(), 1);
+        m_player->pause();
+        QCOMPARE(m_player->state(), Player::State::Paused);
+        m_player->resume();
+        m_resolver->answer();
+        QTRY_VERIFY(m_player->state() == Player::State::Playing && m_player->position() > 10'000);
+    }
+
     void aPausedTrackDoesNotGiveWayToTheNext()
     {
         // Going on to the next track would start playing it: not while paused,

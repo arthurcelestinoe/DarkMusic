@@ -48,7 +48,9 @@ MediaControlsBridge::MediaControlsBridge(AppContext *app, MediaControls *control
     connect(app, &AppContext::queueChanged, this, &MediaControlsBridge::update);
 
     connect(controls, &MediaControls::playRequested, this, [this, player] {
-        if (player->state() != Player::State::Playing && player->state() != Player::State::Loading) {
+        if (player->state() == Player::State::Loading) {
+            player->resume(); // a paused track reloading plays once loaded
+        } else if (player->state() != Player::State::Playing) {
             m_app->playPause();
         }
     });

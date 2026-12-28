@@ -12,6 +12,7 @@
 #include "storage/Database.h"
 #include "storage/SqliteLibrary.h"
 
+#include <QMediaPlayer>
 #include <QNetworkAccessManager>
 #include <QPromise>
 #include <QSet>
@@ -826,6 +827,25 @@ private Q_SLOTS:
         Q_EMIT controls.playRequested();
         QTRY_COMPARE(controls.shown.status, Status::Playing);
 
+        // Paused, the connection drops, and "play" comes while it reloads.
+        Q_EMIT controls.pauseRequested();
+        QTRY_COMPARE(player.state(), Player::State::Paused);
+        resolver.manual = true;
+        for (QMediaPlayer *media : player.findChildren<QMediaPlayer *>()) {
+            if (media->mediaStatus() != QMediaPlayer::NoMedia && media->source().isValid() && media->position() > 0) {
+                Q_EMIT media->errorOccurred(QMediaPlayer::NetworkError, u"connection lost"_s);
+                break;
+            }
+        }
+        QTRY_COMPARE(controls.shown.status, Status::Loading);
+        Q_EMIT controls.playRequested();
+        Q_EMIT controls.playRequested(); // twice: still no pause
+        resolver.manual = false;
+        resolver.answer();
+        QTRY_COMPARE(controls.shown.status, Status::Playing);
+        QTest::qWait(200);
+        QCOMPARE(player.state(), Player::State::Playing);
+
         Q_EMIT controls.nextRequested();
         QTRY_COMPARE(controls.shown.status, Status::Playing);
         QCOMPARE(player.currentTrack().videoId, u"b"_s);
@@ -858,6 +878,24 @@ private Q_SLOTS:
         SingleInstance second(dir.path(), name);
         QVERIFY(!second.acquire());
         QTRY_COMPARE(activated.count(), 1);
+    }
+
+    void asksBeforeTakingTheLock()
+    {
+        // The first copy got no lock (the disk was full); the second gets it,
+        // now that there is room, but the first one still answers.
+        QTemporaryDir dir;
+        const QString name = u"darkmusic-test-nolock-"_s + QString::number(QCoreApplication::applicationPid());
+        QVERIFY(QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::ExeOwner));
+        SingleInstance first(dir.path(), name);
+        QVERIFY(first.acquire());
+        QSignalSpy activated(&first, &SingleInstance::activationRequested);
+        QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        SingleInstance second(dir.path(), name);
+        QVERIFY(!second.acquire());
+        QTRY_COMPARE(activated.count(), 1);
+        QVERIFY(!QFile::exists(dir.filePath(u"instance.lock"_s))); // let go again
     }
 
     void runsWithoutALockItCannotWrite()

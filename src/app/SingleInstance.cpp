@@ -56,9 +56,15 @@ bool SingleInstance::acquire()
             qWarning("Cannot lock %s: running without a check for other copies", qPrintable(m_lock.fileName()));
         }
     }
+    // A copy started while the disk was full runs without the lock: the lock
+    // is no proof that none runs, so ask before taking over the server's name.
+    if (m_lock.isLocked() && activateOther()) {
+        m_lock.unlock();
+        return false;
+    }
     m_server = std::make_unique<QLocalServer>();
     m_server->setSocketOptions(QLocalServer::UserAccessOption);
-    QLocalServer::removeServer(m_name); // left by a copy that crashed: the lock is ours
+    QLocalServer::removeServer(m_name); // left by a copy that crashed: nobody answered
     if (m_server->listen(m_name)) {
         connect(m_server.get(), &QLocalServer::newConnection, this, [this] {
             while (QLocalSocket *socket = m_server->nextPendingConnection()) {
