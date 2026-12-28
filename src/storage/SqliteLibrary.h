@@ -36,7 +36,7 @@ public:
     std::optional<qint64> importPlaylist(const QString &remoteId, const QString &name, const QString &description, const TrackList &tracks) override;
     std::optional<qint64> playlistIdForRemote(const QString &remoteId) const override;
     bool setPlaylistOffline(qint64 id, bool offline) override;
-    QStringList offlineTracks() const override;
+    Result<QStringList> offlineTracks() const override;
 
     void recordPlay(const Track &track) override;
     TrackList recentlyPlayed(int limit = 100) const override;

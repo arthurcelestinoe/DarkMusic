@@ -4,12 +4,15 @@
 #include "PlaylistManager.h"
 
 #include <QHash>
+#include <QLoggingCategory>
 
 #include <algorithm>
 #include <utility>
 
 using namespace DarkMusic;
 using namespace Qt::StringLiterals;
+
+Q_LOGGING_CATEGORY(lcPlaylists, "darkmusic.playlists")
 
 PlaylistManager::PlaylistManager(Library *library, OfflineTracks *offline, QObject *parent)
     : QObject(parent)
@@ -36,7 +39,12 @@ PlaylistManager::PlaylistManager(Library *library, OfflineTracks *offline, QObje
 
 void PlaylistManager::updateOffline()
 {
-    m_offline->setWanted(m_library->offlineTracks());
+    // Not knowing what is wanted is no reason to delete what is kept.
+    if (const auto wanted = m_library->offlineTracks()) {
+        m_offline->setWanted(*wanted);
+    } else {
+        qCWarning(lcPlaylists) << "cannot tell which tracks to keep offline:" << wanted.error().message;
+    }
 }
 
 void PlaylistManager::setOpenOffline(bool offline)
@@ -58,6 +66,11 @@ void PlaylistManager::countDownloaded()
     if (downloaded != m_openDownloaded) {
         m_openDownloaded = downloaded;
         Q_EMIT openDownloadedChanged();
+    }
+    const bool outOfSpace = m_offline && m_offline->isOutOfSpace();
+    if (outOfSpace != m_outOfSpace) {
+        m_outOfSpace = outOfSpace;
+        Q_EMIT offlineOutOfSpaceChanged();
     }
 }
 

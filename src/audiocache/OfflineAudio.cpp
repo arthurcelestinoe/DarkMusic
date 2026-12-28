@@ -6,11 +6,14 @@
 #include "AudioCache.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QRegularExpression>
+#include <QStorageInfo>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -23,8 +26,15 @@ namespace
 constexpr int MaxResumes = 5;
 constexpr int ResumeDelayMs = 1'000;
 constexpr int StallTimeoutMs = 15'000;
-// Failures are mostly the network being away: no point in hammering it.
+// Failures are mostly the network being away: no point in hammering it, and
+// less so the longer it lasts.
 constexpr int RetryDelayMs = 60'000;
+constexpr int MaxRetryDelayMs = 30 * 60'000;
+// Left free for the rest of the device, as AudioCache does: a full disk breaks
+// other apps, and the system.
+constexpr qint64 MinFreeBytes = 200LL * 1024 * 1024;
+// Room is looked for again this often, besides whenever what is wanted changes.
+constexpr int SpaceCheckMs = 10 * 60'000;
 }
 
 OfflineAudio::OfflineAudio(const QString &directory, StreamResolver *resolver, AudioCache *cache, QObject *parent)
@@ -40,12 +50,21 @@ OfflineAudio::OfflineAudio(const QString &directory, StreamResolver *resolver, A
     for (const QString &name : m_dir.entryList({u"*.part"_s}, QDir::Files)) {
         m_dir.remove(name);
     }
+    m_retryDelay = RetryDelayMs;
     m_retry.setSingleShot(true);
     m_retry.setInterval(RetryDelayMs);
     connect(&m_retry, &QTimer::timeout, this, [this] {
         m_failed.clear();
+        // Should this round fail too, wait longer before the next.
+        m_retry.setInterval(std::min(m_retry.interval() * 2, std::max(m_retryDelay, MaxRetryDelayMs)));
         next();
     });
+    m_freeSpace = [this] {
+        const QStorageInfo disk(m_dir);
+        return disk.isValid() ? disk.bytesAvailable() : std::numeric_limits<qint64>::max();
+    };
+    m_spaceCheck.setInterval(SpaceCheckMs);
+    connect(&m_spaceCheck, &QTimer::timeout, this, &OfflineAudio::next);
     m_resume.setSingleShot(true);
     m_resume.setInterval(ResumeDelayMs);
     connect(&m_resume, &QTimer::timeout, this, [this] {
@@ -58,6 +77,33 @@ OfflineAudio::OfflineAudio(const QString &directory, StreamResolver *resolver, A
 OfflineAudio::~OfflineAudio()
 {
     stop();
+}
+
+void OfflineAudio::setRetryDelay(int ms)
+{
+    m_retryDelay = ms;
+    m_retry.setInterval(ms);
+}
+
+bool OfflineAudio::hasRoomFor(qint64 bytes)
+{
+    const bool room = m_freeSpace() - std::max<qint64>(bytes, 0) > MinFreeBytes;
+    setOutOfSpace(!room);
+    return room;
+}
+
+void OfflineAudio::setOutOfSpace(bool outOfSpace)
+{
+    if (outOfSpace == m_outOfSpace) {
+        return;
+    }
+    m_outOfSpace = outOfSpace;
+    if (outOfSpace) {
+        m_spaceCheck.start();
+    } else {
+        m_spaceCheck.stop();
+    }
+    Q_EMIT changed();
 }
 
 bool OfflineAudio::isSafe(const QString &videoId) const
@@ -137,6 +183,7 @@ bool OfflineAudio::keep(const QString &videoId)
         return false;
     }
     m_stale.remove(videoId);
+    m_retry.setInterval(m_retryDelay); // something works again
     return true;
 }
 
@@ -173,10 +220,17 @@ void OfflineAudio::next()
             }
         }
         if (id.isEmpty()) {
+            setOutOfSpace(false); // nothing more to put anywhere
+            return;
+        }
+        const auto cached = m_cache ? m_cache->find(id) : std::nullopt;
+        // Waits for room rather than trying track after track, and again a
+        // minute later: a full disk does not go away by itself.
+        if (!hasRoomFor(cached ? QFileInfo(*cached).size() : 0)) {
             return;
         }
 
-        if (const auto cached = m_cache ? m_cache->find(id) : std::nullopt) {
+        if (cached) {
             QFile::remove(partialPath(id));
             if (QFile::copy(*cached, partialPath(id)) && keep(id)) {
                 Q_EMIT changed();
@@ -214,6 +268,12 @@ void OfflineAudio::download(const QString &videoId, const QUrl &url)
             return;
         }
     }
+    // Carry on right after what was saved: a write that failed may have left
+    // part of a chunk behind it.
+    if ((m_file->size() != m_received && !m_file->resize(m_received)) || (m_file->pos() != m_received && !m_file->seek(m_received))) {
+        giveUp(videoId);
+        return;
+    }
     QNetworkRequest request(url);
     request.setTransferTimeout(StallTimeoutMs);
     // Also YouTube's way to serve at full speed (see PlayerResponse.cpp).
@@ -240,6 +300,9 @@ void OfflineAudio::download(const QString &videoId, const QUrl &url)
             const qint64 total = m_reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
             m_total = total > 0 ? total : -1;
         }
+        if (m_total > 0 && !hasRoomFor(m_total - m_received)) {
+            stop(); // next() waits for room
+        }
     });
     connect(m_reply, &QNetworkReply::readyRead, this, &OfflineAudio::receive);
     connect(m_reply, &QNetworkReply::finished, this, &OfflineAudio::finished);
@@ -264,9 +327,16 @@ void OfflineAudio::receive()
     if (data.isEmpty()) {
         return;
     }
-    if (m_file->write(data) != data.size()) {
-        m_reply->abort(); // the disk is full: try again later
-        return;
+    // QFile buffers: a write "succeeds" on a full disk, and only the flush
+    // tells. Counting bytes that never reached the file made truncated files
+    // pass for complete ones.
+    if (m_file->write(data) != data.size() || !m_file->flush()) {
+        const QString id = m_current;
+        stop();
+        if (hasRoomFor(0)) {
+            giveUp(id); // not the disk: tried again later
+        }
+        return; // otherwise next() waits for room
     }
     m_received += data.size();
     m_resumes = 0;
@@ -275,6 +345,9 @@ void OfflineAudio::receive()
 void OfflineAudio::finished()
 {
     receive(); // what is left
+    if (!m_reply) {
+        return; // receive() could not write it, and stopped
+    }
     QNetworkReply *reply = std::exchange(m_reply, nullptr);
     reply->deleteLater();
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -282,11 +355,13 @@ void OfflineAudio::finished()
     const QString id = m_current;
 
     if (ok && m_received > 0 && (m_total < 0 || m_received == m_total)) {
+        const bool written = m_file->flush() && m_file->size() == m_received;
         m_file->close();
         delete std::exchange(m_file, nullptr);
-        const bool saved = keep(id);
+        const bool saved = written && QFileInfo(partialPath(id)).size() == m_received && keep(id);
         m_current.clear();
         if (!saved) {
+            QFile::remove(partialPath(id));
             giveUp(id);
             return;
         }

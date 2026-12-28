@@ -272,27 +272,33 @@ private Q_SLOTS:
         QVERIFY(library.addToPlaylist(kept, {track(u"a"_s), track(u"b"_s), track(u"a"_s)}));
         QVERIFY(library.addToPlaylist(other, {track(u"c"_s)}));
         QVERIFY(library.addToPlaylist(alsoKept, {track(u"b"_s), track(u"d"_s)}));
-        QVERIFY(library.offlineTracks().isEmpty());
+        QVERIFY(library.offlineTracks()->isEmpty());
 
         QSignalSpy changed(&library, &Library::playlistsChanged);
         const QDateTime updated = library.playlist(kept)->updatedAt;
         QVERIFY(library.setPlaylistOffline(kept, true));
         QCOMPARE(changed.count(), 1);
         QCOMPARE(library.playlist(kept)->updatedAt, updated);
-        QCOMPARE(library.offlineTracks(), (QStringList{u"a"_s, u"b"_s}));
+        QCOMPARE(*library.offlineTracks(), (QStringList{u"a"_s, u"b"_s}));
         QVERIFY(library.setPlaylistOffline(alsoKept, true));
-        QStringList all = library.offlineTracks();
+        QStringList all = *library.offlineTracks();
         all.sort();
         QCOMPARE(all, (QStringList{u"a"_s, u"b"_s, u"d"_s}));
 
         // Added later: kept too.
         QVERIFY(library.addToPlaylist(kept, {track(u"e"_s)}));
-        QVERIFY(library.offlineTracks().contains(u"e"_s));
+        QVERIFY(library.offlineTracks()->contains(u"e"_s));
         QVERIFY(library.setPlaylistOffline(alsoKept, false));
-        QVERIFY(!library.offlineTracks().contains(u"d"_s));
+        QVERIFY(!library.offlineTracks()->contains(u"d"_s));
         QVERIFY(library.deletePlaylist(kept));
-        QVERIFY(library.offlineTracks().isEmpty());
+        QVERIFY(library.offlineTracks()->isEmpty());
         QVERIFY(!library.setPlaylistOffline(kept, true));
+
+        // A failing query is an error, not "nothing to keep".
+        QSqlQuery breaker(m_db->connection());
+        QVERIFY(breaker.exec(u"ALTER TABLE playlist_entries RENAME TO gone"_s));
+        QVERIFY(!library.offlineTracks());
+        QVERIFY(breaker.exec(u"ALTER TABLE gone RENAME TO playlist_entries"_s));
     }
 
     void sortsPlaylists()

@@ -36,6 +36,7 @@ add_executable(app_test app_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistListModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistManager.cpp
     ${CMAKE_SOURCE_DIR}/src/app/SearchModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/SingleInstance.cpp
     ${CMAKE_SOURCE_DIR}/src/app/TrackListModel.cpp
 )
 target_include_directories(app_test PRIVATE ${CMAKE_SOURCE_DIR}/src)

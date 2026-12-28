@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Arthur Celestino
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The workflows' actions are pinned by commit, which a moved tag cannot change
+# under us; Dependabot proposes the new commits.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

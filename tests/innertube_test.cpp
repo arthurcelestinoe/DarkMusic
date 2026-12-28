@@ -53,6 +53,9 @@ public:
     int visitorFetches = 0;
     int browseRequests = 0;
     bool failContinuation = false;
+    QString answeredVideo = u"abc"_s; //!< the player's videoDetails.videoId
+    bool headerlessPlaylist = false; //!< a first page in a format we do not know
+    bool endlessPlaylist = false; //!< every page has a next one
     bool failFeaturedSearch = false;
     //! Featured playlists sent this many times over, under distinct ids.
     int featuredCopies = 1;
@@ -126,6 +129,8 @@ private:
         } else if (target.startsWith("/youtubei/v1/browse")) {
             ++browseRequests;
             if (!QJsonDocument::fromJson(body)[u"continuation"_s].isString()) {
+                reply(socket, "200 OK", headerlessPlaylist ? QByteArray("{}") : fixture("browse_playlist.json"));
+            } else if (endlessPlaylist) {
                 reply(socket, "200 OK", fixture("browse_playlist.json"));
             } else if (failContinuation) {
                 reply(socket, "500 Internal Server Error", {});
@@ -169,7 +174,7 @@ private:
         }
         return QJsonObject{
             {u"playabilityStatus"_s, QJsonObject{{u"status"_s, u"OK"_s}}},
-            {u"videoDetails"_s, QJsonObject{{u"videoId"_s, u"abc"_s}}},
+            {u"videoDetails"_s, QJsonObject{{u"videoId"_s, answeredVideo}}},
             {u"streamingData"_s, QJsonObject{{u"adaptiveFormats"_s, QJsonArray{format}}}},
         };
     }
@@ -264,6 +269,21 @@ private Q_SLOTS:
         QVERIFY2(result, result ? "" : qPrintable(result.error().message));
         QCOMPARE(fake.playerRequests, 1);
         QCOMPARE(fake.visitorFetches, 0);
+    }
+
+    void refusesAnAnswerForAnotherVideo()
+    {
+        FakeYouTube fake;
+        fake.answeredVideo = u"other"_s;
+        RedirectingNetwork network(&fake);
+        MemoryStore store;
+        store.values.insert(u"innertube.visitorData"_s, FixtureVisitor);
+        InnerTubeStreamResolver resolver(&network, profiles(fake), &store);
+
+        const auto result = resolve(resolver);
+        QVERIFY(!result);
+        QVERIFY2(result.error().message.contains(u"other"_s), qPrintable(result.error().message));
+        QCOMPARE(fake.playerRequests, 2); // the next client was tried
     }
 
     void renewsRefusedVisitorData()
@@ -499,6 +519,43 @@ private Q_SLOTS:
         QTRY_VERIFY(future.isFinished());
         // Not the first page alone: it would pass for the whole list.
         QVERIFY(!future.result());
+    }
+
+    void playlistFailsOnAPageItCannotRead()
+    {
+        // Rows, but none we can read: the format changed. Not an empty list,
+        // which would empty a saved copy.
+        QVERIFY(!parsePlaylistPage(R"({"contents": [{"musicResponsiveListItemRenderer": {"x": 1}}]})"));
+        QVERIFY(parsePlaylistPage(R"({"contents": []})")); // no rows: fine
+        // No header on the first page: not the page we know.
+        FakeYouTube fake;
+        fake.headerlessPlaylist = true;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.playlist(u"VLx"_s);
+        QTRY_VERIFY(future.isFinished());
+        QVERIFY(!future.result());
+    }
+
+    void playlistSaysWhenCut()
+    {
+        FakeYouTube fake;
+        fake.endlessPlaylist = true;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.playlist(u"VLx"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(future.isFinished(), 20'000);
+        const auto playlist = future.result();
+        QVERIFY(playlist);
+        QCOMPARE(fake.browseRequests, 20);
+        QVERIFY(!playlist->complete);
+
+        FakeYouTube whole;
+        RedirectingNetwork wholeNetwork(&whole);
+        YTMusicProvider wholeProvider(&wholeNetwork);
+        auto wholeFuture = wholeProvider.playlist(u"VLx"_s);
+        QTRY_VERIFY(wholeFuture.isFinished());
+        QVERIFY(wholeFuture.result()->complete);
     }
 
     void playlistSearchPutsTheServiceFirst()

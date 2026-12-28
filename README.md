@@ -55,6 +55,9 @@ DarkMusic has no account and no telemetry. It connects to:
 - **[LRCLIB](https://lrclib.net)**, for synced lyrics. It receives the title,
   artist and length of a song only when you open its lyrics.
 
+On Android, nothing of DarkMusic goes into the system's backup or its transfer
+to a new device.
+
 ## Building
 
 All building happens in containers (Podman), so nothing is installed on the

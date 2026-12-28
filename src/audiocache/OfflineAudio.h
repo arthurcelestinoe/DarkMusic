@@ -13,6 +13,8 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <functional>
+
 #include <optional>
 
 class QFile;
@@ -56,8 +58,13 @@ public:
     //! them and start over (keeping what was received).
     void resetNetwork();
 
-    //! Before trying again what failed. Shortened by tests.
-    void setRetryDelay(int ms) { m_retry.setInterval(ms); }
+    bool isOutOfSpace() const override { return m_outOfSpace; }
+
+    //! Before trying again what failed, the first time; it grows while
+    //! nothing succeeds. Shortened by tests.
+    void setRetryDelay(int ms);
+    //! Bytes free where the files go. Replaced by tests.
+    void setFreeSpace(std::function<qint64()> freeSpace) { m_freeSpace = std::move(freeSpace); }
 
 private:
     void next();
@@ -71,6 +78,8 @@ private:
     QString path(const QString &videoId) const;
     QString partialPath(const QString &videoId) const;
     bool keep(const QString &videoId);
+    bool hasRoomFor(qint64 bytes);
+    void setOutOfSpace(bool outOfSpace);
 
     QDir m_dir;
     StreamResolver *m_resolver;
@@ -82,6 +91,10 @@ private:
     //! Files that would not decode, to be replaced.
     QSet<QString> m_stale;
     QTimer m_retry;
+    int m_retryDelay; //!< the first one
+    std::function<qint64()> m_freeSpace;
+    bool m_outOfSpace = false;
+    QTimer m_spaceCheck;
 
     // The download under way, if any.
     QString m_current;

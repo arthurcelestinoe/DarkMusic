@@ -201,10 +201,16 @@ Result<PlaylistPage> parsePlaylistPage(const QByteArray &json)
         page.playlist.info = subtitleOf(at(header, u"secondSubtitle.runs"), CatalogItem::Kind::Album);
         page.playlist.thumbnail = largestThumbnail(at(header, u"thumbnail.musicThumbnailRenderer.thumbnail.thumbnails"));
     }
-    for (const QJsonObject &row : findAll(*doc, u"musicResponsiveListItemRenderer")) {
+    const QList<QJsonObject> rows = findAll(*doc, u"musicResponsiveListItemRenderer");
+    for (const QJsonObject &row : rows) {
         if (auto track = parseListItem(row)) {
             page.tracks.append(std::move(*track));
         }
+    }
+    // Rows, none of them readable: the service changed its format. As an empty
+    // page it would replace a saved copy's tracks with nothing.
+    if (!rows.isEmpty() && page.tracks.isEmpty()) {
+        return fail(Error::Kind::Parse, u"no track of the playlist could be read"_s);
     }
     const QJsonObject next = findFirst(*doc, u"continuationItemRenderer");
     page.continuation = at(next, u"continuationEndpoint.continuationCommand.token").toString();

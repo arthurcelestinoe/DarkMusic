@@ -49,6 +49,8 @@ Kirigami.ScrollablePage {
             onTriggered: {
                 if (page.saved) {
                     page.savedPlaylistRequested(page.details.savedId);
+                } else if (!page.details.complete) {
+                    applicationWindow().showPassiveNotification(i18n("This playlist is too long to save"));
                 } else if (page.details.saveToLibrary() > 0) {
                     applicationWindow().showPassiveNotification(i18n("Saved to the library"));
                 } else {
@@ -63,9 +65,18 @@ Kirigami.ScrollablePage {
             enabled: page.loaded
             displayHint: Kirigami.DisplayHint.AlwaysHide
             onTriggered: {
-                applicationWindow().showPassiveNotification(page.details.saveToLibrary() > 0
-                    ? i18n("The copy in the library is up to date")
-                    : i18n("The playlist could not be saved"));
+                const details = page.details;
+                if (!details.complete) {
+                    applicationWindow().showPassiveNotification(i18n("This playlist is too long to save"));
+                } else if (details.saveToLibrary() === 0) {
+                    applicationWindow().showPassiveNotification(i18n("The playlist could not be saved"));
+                } else if (details.undoable) {
+                    // The copy's tracks were replaced, any the user added among them.
+                    applicationWindow().showPassiveNotification(i18n("The copy in the library is up to date"), "long",
+                                                                i18n("Undo"), () => details.undoUpdate());
+                } else {
+                    applicationWindow().showPassiveNotification(i18n("The copy in the library is up to date"));
+                }
             }
         }
     ]

@@ -97,10 +97,14 @@ private:
         QString videoId; //!< empty: nothing usable in it
         quint64 request = 0; //!< guards against a slow resolve finishing after a newer one
         QElapsedTimer loaded; //!< since the source was set; invalid while resolving
+        // Loaded again after an error: as it was then.
+        qint64 resumeAt = 0;
+        bool resumePaused = false;
     };
 
     void setUpDeck(Deck &deck);
-    void load(Deck &deck, const QString &videoId);
+    //! `resumeAt` and `paused`: where the track was, after an error.
+    void load(Deck &deck, const QString &videoId, qint64 resumeAt = 0, bool paused = false);
     void resolve(Deck &deck, quint64 request, int attempt);
     void clearStandby();
     void checkNearEnd(qint64 position);

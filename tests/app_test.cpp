@@ -8,6 +8,7 @@
 #include "app/MediaControlsBridge.h"
 #include "app/LyricsModel.h"
 #include "app/PlaylistManager.h"
+#include "app/SingleInstance.h"
 #include "storage/Database.h"
 #include "storage/SqliteLibrary.h"
 
@@ -15,6 +16,7 @@
 #include <QPromise>
 #include <QSet>
 #include <QSignalSpy>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextDocument>
@@ -122,6 +124,8 @@ public:
         artist.shelves = {Shelf{u"Albums"_s, {item}}};
         return QtFuture::makeReadyValueFuture(Result<Artist>(artist));
     }
+    std::optional<TrackList> playlistTracks; //!< instead of the usual two
+    bool playlistComplete = true;
     QFuture<Result<CatalogPlaylist>> playlist(const QString &id) override
     {
         Track linked = ::track(u"l"_s);
@@ -133,7 +137,8 @@ public:
         playlist.id = id;
         playlist.title = u"Presenting Daft Punk"_s;
         playlist.author = u"YouTube Music"_s;
-        playlist.tracks = {linked, ::track(u"m"_s)};
+        playlist.tracks = playlistTracks.value_or(TrackList{linked, ::track(u"m"_s)});
+        playlist.complete = playlistComplete;
         return QtFuture::makeReadyValueFuture(Result<CatalogPlaylist>(playlist));
     }
     int trackRequests = 0;
@@ -203,6 +208,11 @@ private Q_SLOTS:
         struct FakeOffline : OfflineTracks {
             QStringList wanted;
             QSet<QString> available;
+            bool outOfSpace = false;
+            bool isOutOfSpace() const override
+            {
+                return outOfSpace;
+            }
             bool isAvailable(const QString &videoId) const override
             {
                 return available.contains(videoId);
@@ -237,10 +247,26 @@ private Q_SLOTS:
         offline.available.insert(u"a"_s);
         Q_EMIT offline.changed();
         QCOMPARE(manager.openDownloaded(), 1);
+        QVERIFY(!manager.offlineOutOfSpace());
+        offline.outOfSpace = true;
+        Q_EMIT offline.changed();
+        QVERIFY(manager.offlineOutOfSpace());
+        offline.outOfSpace = false;
+        Q_EMIT offline.changed();
 
         // Added later: wanted too.
         library.addToPlaylist(id, {track(u"c"_s)});
         QCOMPARE(offline.wanted, (QStringList{u"a"_s, u"b"_s, u"c"_s}));
+
+        // The library failing to tell what is kept: the files stay.
+        {
+            QSqlQuery breaker(db->get()->connection());
+            QVERIFY(breaker.exec(u"ALTER TABLE playlist_entries RENAME TO gone"_s));
+            Q_EMIT library.playlistsChanged();
+            QCOMPARE(offline.wanted, (QStringList{u"a"_s, u"b"_s, u"c"_s}));
+            QVERIFY(breaker.exec(u"ALTER TABLE gone RENAME TO playlist_entries"_s));
+        }
+        manager.open(id); // closed while its tracks could not be read
 
         manager.setOpenOffline(false);
         QVERIFY(offline.wanted.isEmpty());
@@ -647,6 +673,55 @@ private Q_SLOTS:
         QCOMPARE(playlist.savedId(), 0);
     }
 
+    void updatingACopyCanBeUndone()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        FakeCatalog provider;
+        const qint64 id = CatalogPlaylistDetails(&provider, &library, u"VLx"_s).saveToLibrary();
+        QVERIFY(id > 0);
+        QVERIFY(library.addToPlaylist(id, {track(u"mine"_s)})); // the user's own
+
+        const auto ids = [&library, id] {
+            QStringList result;
+            for (const Track &t : library.playlistTracks(id)) {
+                result.append(t.videoId);
+            }
+            return result;
+        };
+        // The service's list replaces the copy's, and "mine" with it: undo brings it back.
+        provider.playlistTracks = TrackList{track(u"l"_s), track(u"m"_s), track(u"n"_s)};
+        CatalogPlaylistDetails later(&provider, &library, u"VLx"_s);
+        QTRY_VERIFY(!later.busy());
+        QCOMPARE(later.saveToLibrary(), id);
+        QCOMPARE(ids(), (QStringList{u"l"_s, u"m"_s, u"n"_s}));
+        QVERIFY(later.undoable());
+        QVERIFY(later.undoUpdate());
+        QCOMPARE(ids(), (QStringList{u"l"_s, u"m"_s, u"mine"_s}));
+        QVERIFY(!later.undoable());
+
+        // Unchanged: no undo offered.
+        provider.playlistTracks = TrackList{track(u"l"_s), track(u"m"_s), track(u"mine"_s)};
+        CatalogPlaylistDetails same(&provider, &library, u"VLx"_s);
+        QTRY_VERIFY(!same.busy());
+        QCOMPARE(same.saveToLibrary(), id);
+        QVERIFY(!same.undoable());
+
+        // Empty, or only the start of a long list: the copy is left alone.
+        provider.playlistTracks = TrackList{};
+        CatalogPlaylistDetails empty(&provider, &library, u"VLx"_s);
+        QTRY_VERIFY(!empty.busy());
+        QCOMPARE(empty.saveToLibrary(), 0);
+        provider.playlistTracks = TrackList{track(u"l"_s)};
+        provider.playlistComplete = false;
+        CatalogPlaylistDetails cut(&provider, &library, u"VLx"_s);
+        QTRY_VERIFY(!cut.busy());
+        QVERIFY(!cut.complete());
+        QCOMPARE(cut.saveToLibrary(), 0);
+        QCOMPARE(ids(), (QStringList{u"l"_s, u"m"_s, u"mine"_s}));
+    }
+
     void nothingToSaveAfterAnError()
     {
         auto db = Storage::Database::open(u":memory:"_s);
@@ -731,6 +806,34 @@ private Q_SLOTS:
         QVERIFY(!Qt::mightBeRichText(shown));
         QCOMPARE(QString(shown).remove(QChar(0x2060)), text); // looks the same
         QCOMPARE(AppContext::plain(u"Simon & Garfunkel"_s), u"Simon & Garfunkel"_s);
+    }
+
+    void runsOnce()
+    {
+        QTemporaryDir dir;
+        const QString name = u"darkmusic-test-"_s + QString::number(QCoreApplication::applicationPid());
+        SingleInstance first(dir.path(), name);
+        QVERIFY(first.acquire());
+        QSignalSpy activated(&first, &SingleInstance::activationRequested);
+
+        // A second copy: it quits, and the first one shows itself.
+        SingleInstance second(dir.path(), name);
+        QVERIFY(!second.acquire());
+        QTRY_COMPARE(activated.count(), 1);
+    }
+
+    void takesOverTheLockOfAKilledCopy()
+    {
+        // Killed, a copy leaves its lock. In a PID namespace the id in it can be
+        // the new copy's own, which QLockFile takes for a running one.
+        QTemporaryDir dir;
+        QFile lock(dir.filePath(u"instance.lock"_s));
+        QVERIFY(lock.open(QIODevice::WriteOnly));
+        lock.write(QByteArray::number(QCoreApplication::applicationPid()) + '\n' + QCoreApplication::applicationName().toUtf8() + '\n'
+                   + QSysInfo::machineHostName().toUtf8() + '\n');
+        lock.close();
+        SingleInstance instance(dir.path(), u"darkmusic-test-killed-"_s + QString::number(QCoreApplication::applicationPid()));
+        QVERIFY(instance.acquire());
     }
 };
 

@@ -10,6 +10,8 @@
 #include <QObject>
 #include <QtQmlIntegration>
 
+#include <optional>
+
 //! What an album or artist page shows, fetched when made. Each page has its own
 //! (App.album(), App.artist()), so pages can be stacked: album, its artist,
 //! another album...
@@ -126,6 +128,11 @@ class CatalogPlaylistDetails : public CatalogDetails
     Q_PROPERTY(TrackListModel *tracks READ tracks CONSTANT)
     //! The library's copy, for App.playlists.open(); 0 if not saved.
     Q_PROPERTY(qint64 savedId READ savedId NOTIFY savedIdChanged)
+    //! False for a playlist longer than what was loaded: it cannot be saved.
+    Q_PROPERTY(bool complete READ complete NOTIFY changed)
+    //! The last saveToLibrary() changed the copy's tracks: undoUpdate() puts
+    //! them back.
+    Q_PROPERTY(bool undoable READ undoable NOTIFY undoableChanged)
 
 public:
     CatalogPlaylistDetails(DarkMusic::MusicProvider *provider, DarkMusic::Library *library, const QString &id, QObject *parent = nullptr);
@@ -137,13 +144,20 @@ public:
     QUrl thumbnail() const { return m_playlist.thumbnail; }
     TrackListModel *tracks() const { return m_tracks; }
     qint64 savedId() const;
+    bool complete() const { return m_playlist.complete; }
+    bool undoable() const { return m_undo.has_value(); }
 
     //! Copies the playlist into the library, or brings the copy's tracks up to
-    //! date. Returns the library's id, 0 on failure.
+    //! date. Returns the library's id, 0 on failure. Refuses an empty or
+    //! incomplete playlist, which would lose tracks of the copy.
     Q_INVOKABLE qint64 saveToLibrary();
+    //! The copy's tracks as before the last saveToLibrary(), the user's own
+    //! changes to them included.
+    Q_INVOKABLE bool undoUpdate();
 
 Q_SIGNALS:
     void savedIdChanged();
+    void undoableChanged();
 
 private:
     void load() override;
@@ -151,4 +165,5 @@ private:
     DarkMusic::Library *m_library;
     DarkMusic::CatalogPlaylist m_playlist;
     TrackListModel *m_tracks;
+    std::optional<DarkMusic::TrackList> m_undo;
 };

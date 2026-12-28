@@ -362,9 +362,10 @@ Kirigami.ApplicationWindow {
             onMoveRequested: (from, to) => App.playlists.moveTrack(from, to)
             onMoveFinished: App.playlists.finishMove()
             status: !App.playlists.openOffline ? ""
-                : App.playlists.openDownloaded < App.playlists.openTracks.count
-                ? i18n("Downloading for offline: %1 of %2", App.playlists.openDownloaded, App.playlists.openTracks.count)
-                : i18n("Available offline")
+                : App.playlists.openDownloaded >= App.playlists.openTracks.count ? i18n("Available offline")
+                : App.playlists.offlineOutOfSpace
+                ? i18n("Not enough space on the device: %1 of %2 downloaded", App.playlists.openDownloaded, App.playlists.openTracks.count)
+                : i18n("Downloading for offline: %1 of %2", App.playlists.openDownloaded, App.playlists.openTracks.count)
 
             actions: [
                 // Its tracks stay on the device, those added later too.

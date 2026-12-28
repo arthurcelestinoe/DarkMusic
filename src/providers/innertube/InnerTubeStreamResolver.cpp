@@ -155,7 +155,7 @@ void InnerTubeStreamResolver::requestPlayer(const QString &videoId,
     }
 
     collect(m_network->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact)))
-        .then(this, [this, promise, profile](const HttpResponse &response) {
+        .then(this, [this, promise, profile, videoId](const HttpResponse &response) {
             if (!response.ok()) {
                 finish<Result<StreamManifest>>(promise,
                                                fail(Error::Kind::Network, u"player HTTP %1 %2"_s.arg(response.status).arg(response.errorString)));
@@ -166,6 +166,15 @@ void InnerTubeStreamResolver::requestPlayer(const QString &videoId,
                 finish(promise, std::move(manifest));
                 return;
             }
+            // YouTube answers for another video at times (yt-dlp: "got player
+            // responses for video X instead of Y", seen with blocked IPs). Played,
+            // it would be the wrong song, then saved under this one's id.
+            if (!manifest->videoId.isEmpty() && manifest->videoId != videoId) {
+                finish<Result<StreamManifest>>(promise,
+                                               fail(Error::Kind::NoStreams, u"answer for video %1 instead"_s.arg(manifest->videoId)));
+                return;
+            }
+            manifest->videoId = videoId;
             probe(std::move(*manifest), profile, promise);
         });
 }

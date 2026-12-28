@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "Error.h"
 #include "Playlist.h"
 #include "Track.h"
 
@@ -62,8 +63,9 @@ public:
     virtual std::optional<qint64> playlistIdForRemote(const QString &remoteId) const = 0;
     //! Keeps the audio of its tracks on the device, those added later included.
     virtual bool setPlaylistOffline(qint64 id, bool offline) = 0;
-    //! The tracks of every playlist kept offline, each once.
-    virtual QStringList offlineTracks() const = 0;
+    //! The tracks of every playlist kept offline, each once. An error is not
+    //! an empty list: what is not wanted any more is deleted from the device.
+    virtual Result<QStringList> offlineTracks() const = 0;
 
     // --- History.
     virtual void recordPlay(const Track &track) = 0;

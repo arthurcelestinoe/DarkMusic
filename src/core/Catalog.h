@@ -69,6 +69,8 @@ struct CatalogPlaylist {
     QString info;
     QUrl thumbnail;
     TrackList tracks;
+    //! False when there was more than was fetched: `tracks` is only the start.
+    bool complete = true;
 };
 
 } // namespace DarkMusic

@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QTimeZone>
 #include <QVariant>
@@ -311,16 +312,21 @@ bool SqliteLibrary::setPlaylistOffline(qint64 id, bool offline)
     return true;
 }
 
-QStringList SqliteLibrary::offlineTracks() const
+Result<QStringList> SqliteLibrary::offlineTracks() const
 {
     QSqlQuery query(m_database->connection());
     query.prepare(u"SELECT DISTINCT e.video_id FROM playlist_entries e JOIN playlists p ON p.id = e.playlist_id"
                   " WHERE p.offline = 1 ORDER BY p.updated_at DESC, e.position"_s);
+    if (!exec(query)) {
+        return fail(Error::Kind::Storage, query.lastError().text());
+    }
     QStringList result;
-    if (exec(query)) {
-        while (query.next()) {
-            result.append(query.value(0).toString());
-        }
+    while (query.next()) {
+        result.append(query.value(0).toString());
+    }
+    // next() also ends on an error (a page of the file unreadable, say).
+    if (query.lastError().isValid()) {
+        return fail(Error::Kind::Storage, query.lastError().text());
     }
     return result;
 }

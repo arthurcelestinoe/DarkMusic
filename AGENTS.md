@@ -159,6 +159,12 @@ the same scripts.
   environment (Settings › Environments), limited to tags `v*`, not to the
   repository: then no other job, branch or manual run can read them. A tag
   without them fails rather than publish a debug-signed APK.
+- **Supply chain:** actions are pinned by commit, with the version in a comment,
+  and Dependabot (`.github/dependabot.yml`) proposes updates. Container images
+  (the distributions', KDE's) and Craft stay on moving tags on purpose: pinned,
+  they would miss security fixes until someone moved the pin, and Dependabot does
+  not update `container:` or `docker run`. Every release file gets a provenance
+  attestation: `gh attestation verify <file> --repo arthurcelestinoe/DarkMusic`.
 - **Minimum versions:** Qt 6.9 (`SafeArea`). Debian 13 has 6.8, so it gets the
   AppImage. Kirigami goes down to 6.16 (Leap 16.0): check before using newer
   Kirigami API, and guard it as in `TrackDelegate.qml`.

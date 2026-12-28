@@ -7,6 +7,7 @@
 #include "AppContext.h"
 #include "MediaControlsBridge.h"
 #include "SearchModel.h"
+#include "SingleInstance.h"
 #include "audiocache/CachedAudioResolver.h"
 #include "audiocache/OfflineAudio.h"
 #include "core/CachingStreamResolver.h"
@@ -68,6 +69,16 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     KAboutData about(u"darkmusic"_s, i18n("DarkMusic"), QStringLiteral(DARKMUSIC_VERSION), i18n("Music streaming client"), KAboutLicense::GPL_V3);
     about.setDesktopFileName(QStringLiteral(DARKMUSIC_APP_ID));
     KAboutData::setApplicationData(about);
+
+#ifndef Q_OS_ANDROID
+    // Before anything touches the data: a second copy would delete the first
+    // one's downloads in progress. (Android runs one copy of an app anyway.)
+    SingleInstance instance(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation),
+                            QStringLiteral(DARKMUSIC_APP_ID) + u'-' + qEnvironmentVariable("USER"));
+    if (!instance.acquire()) {
+        return 0;
+    }
+#endif
 
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
 #ifdef Q_OS_ANDROID
@@ -148,6 +159,15 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty()) {
         return 1;
     }
+#ifndef Q_OS_ANDROID
+    QObject::connect(&instance, &SingleInstance::activationRequested, &engine, [&engine] {
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+            window->show();
+            window->raise();
+            window->requestActivate();
+        }
+    });
+#endif
 
     // Development aid: DARKMUSIC_SCREENSHOT=out.png saves the window once it has
     // settled and quits. Works with QT_QPA_PLATFORM=offscreen.

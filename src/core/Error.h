@@ -18,6 +18,7 @@ struct Error {
         LoginRequired, //!< the service wants a signed-in user, or suspects a bot
         NoStreams, //!< the service answered but gave nothing we can play
         Config, //!< bad local configuration (client profiles, ...)
+        Storage, //!< the local database failed
     };
 
     Kind kind;

@@ -29,6 +29,8 @@ class PlaylistManager : public QObject
     Q_PROPERTY(int openDownloaded READ openDownloaded NOTIFY openDownloadedChanged)
     //! Playlists can be kept offline at all.
     Q_PROPERTY(bool offlineSupported READ offlineSupported CONSTANT)
+    //! Downloads for offline wait for room on the device.
+    Q_PROPERTY(bool offlineOutOfSpace READ offlineOutOfSpace NOTIFY offlineOutOfSpaceChanged)
 
 public:
     //! `offline` (optional) keeps the audio of offline playlists: what they
@@ -42,6 +44,7 @@ public:
     void setOpenOffline(bool offline);
     int openDownloaded() const { return m_openDownloaded; }
     bool offlineSupported() const { return m_offline; }
+    bool offlineOutOfSpace() const { return m_outOfSpace; }
 
     Q_INVOKABLE void open(qint64 id);
     Q_INVOKABLE bool create(const QString &name);
@@ -74,6 +77,7 @@ Q_SIGNALS:
     void openNameChanged();
     void openOfflineChanged();
     void openDownloadedChanged();
+    void offlineOutOfSpaceChanged();
     void choiceRequested();
     void trackAdded(const QString &title, const QString &playlist);
     void trackAlreadyThere(const QString &title, const QString &playlist);
@@ -91,6 +95,7 @@ private:
     DarkMusic::OfflineTracks *m_offline;
     bool m_openOffline = false;
     int m_openDownloaded = 0;
+    bool m_outOfSpace = false;
     PlaylistListModel *m_list;
     TrackListModel *m_openTracks;
     qint64 m_openId = 0;

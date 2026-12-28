@@ -33,6 +33,8 @@ add_executable(darkmusic
     PlaylistManager.cpp
     SearchModel.h
     SearchModel.cpp
+    SingleInstance.h
+    SingleInstance.cpp
     TrackListModel.h
     TrackListModel.cpp
 )

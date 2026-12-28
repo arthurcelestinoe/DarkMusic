@@ -5,6 +5,8 @@
 
 #include <QVariantMap>
 
+#include <utility>
+
 using namespace DarkMusic;
 using namespace Qt::StringLiterals;
 
@@ -103,10 +105,36 @@ qint64 CatalogPlaylistDetails::savedId() const
 
 qint64 CatalogPlaylistDetails::saveToLibrary()
 {
-    if (!m_library || busy() || !errorString().isEmpty()) {
-        return 0; // nothing loaded to save
+    if (!m_library || busy() || !errorString().isEmpty() || m_playlist.tracks.isEmpty() || !m_playlist.complete) {
+        return 0; // nothing loaded to save, or not all of it
     }
-    return m_library->importPlaylist(m_id, m_playlist.title, m_playlist.description, m_playlist.tracks).value_or(0);
+    // Updating replaces the copy's tracks, those the user added among them.
+    std::optional<TrackList> before;
+    if (const auto copy = m_library->playlistIdForRemote(m_id)) {
+        before = m_library->playlistTracks(*copy);
+    }
+    const qint64 id = m_library->importPlaylist(m_id, m_playlist.title, m_playlist.description, m_playlist.tracks).value_or(0);
+    const auto ids = [](const TrackList &tracks) {
+        QStringList result;
+        for (const Track &track : tracks) {
+            result.append(track.videoId);
+        }
+        return result;
+    };
+    const bool undoable = id != 0 && before && ids(*before) != ids(m_playlist.tracks);
+    m_undo = undoable ? before : std::nullopt;
+    Q_EMIT undoableChanged();
+    return id;
+}
+
+bool CatalogPlaylistDetails::undoUpdate()
+{
+    if (!m_library || !m_undo) {
+        return false;
+    }
+    const TrackList tracks = *std::exchange(m_undo, std::nullopt);
+    Q_EMIT undoableChanged();
+    return m_library->importPlaylist(m_id, m_playlist.title, m_playlist.description, tracks).has_value();
 }
 
 void CatalogPlaylistDetails::load()

@@ -89,6 +89,17 @@ void Player::setUpDeck(Deck &deck)
         }
     });
     connect(deck.media, &QMediaPlayer::mediaStatusChanged, this, [this, &deck](QMediaPlayer::MediaStatus status) {
+        // Not before the new source is set (loaded): stopping the old one also
+        // reports LoadedMedia.
+        if (status == QMediaPlayer::LoadedMedia && deck.loaded.isValid()) {
+            // Before it is loaded, a position may not be taken.
+            if (deck.resumeAt > 0) {
+                deck.media->setPosition(std::exchange(deck.resumeAt, 0));
+            }
+            if (std::exchange(deck.resumePaused, false) && &deck == m_active && m_state == State::Loading) {
+                setState(State::Paused); // resume() plays it
+            }
+        }
         if (&deck != m_active || status != QMediaPlayer::EndOfMedia || m_state == State::Loading || m_state == State::Error) {
             return;
         }
@@ -121,12 +132,15 @@ void Player::setUpDeck(Deck &deck)
             clearStandby(); // play() will load it the normal way
             return;
         }
-        // Try once more with fresh URLs.
+        // Try once more with fresh URLs, from where it was: a connection
+        // dropped while paused must not start the track again, from 0.
         if (!m_retried) {
             m_retried = true;
             forget(deck.videoId);
-            setState(State::Loading);
-            load(deck, deck.videoId);
+            const bool paused = m_state == State::Paused;
+            const qint64 position = deck.media->position();
+            setState(State::Loading); // Paused would read the stop below as the end
+            load(deck, deck.videoId, position, paused);
             return;
         }
         setState(State::Error, message);
@@ -173,9 +187,11 @@ void Player::preload(const Track &track)
     load(*m_standby, track.videoId);
 }
 
-void Player::load(Deck &deck, const QString &videoId)
+void Player::load(Deck &deck, const QString &videoId, qint64 resumeAt, bool paused)
 {
     deck.videoId = videoId;
+    deck.resumeAt = resumeAt;
+    deck.resumePaused = paused;
     deck.loaded.invalidate();
     const quint64 request = ++deck.request;
     deck.media->stop();
@@ -214,7 +230,9 @@ void Player::resolve(Deck &deck, quint64 request, int attempt)
         deck.media->setSource(stream->url);
         // The deck may have become the active one since the request, or have been
         // paused.
-        if (&deck == m_active && m_state == State::Loading) {
+        // Paused again only once loaded (mediaStatusChanged): the stop an
+        // error came with may still be on its way, as the end of the track.
+        if (&deck == m_active && m_state == State::Loading && !deck.resumePaused) {
             deck.media->play();
         }
     });
@@ -224,7 +242,7 @@ void Player::retryLoading()
 {
     // A deck without a source is still resolving, or waiting to try again.
     if (!m_standby->videoId.isEmpty() && !m_standby->loaded.isValid()) {
-        load(*m_standby, m_standby->videoId);
+        load(*m_standby, m_standby->videoId, m_standby->resumeAt, m_standby->resumePaused);
     }
     if (m_active->videoId.isEmpty() || m_active->loaded.isValid() || m_state == State::Idle) {
         return; // Idle: stopped while loading
@@ -235,7 +253,7 @@ void Player::retryLoading()
         }
         setState(State::Loading);
     }
-    load(*m_active, m_active->videoId);
+    load(*m_active, m_active->videoId, m_active->resumeAt, m_active->resumePaused);
 }
 
 void Player::clearStandby()

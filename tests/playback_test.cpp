@@ -6,6 +6,7 @@
 #include "FakeAudio.h"
 #include "playback/Player.h"
 
+#include <QMediaPlayer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -258,6 +259,34 @@ private Q_SLOTS:
         QTest::qWait(200);
         QCOMPARE(m_player->state(), Player::State::Error);
         QCOMPARE(m_resolver->resolved.count(u"broken"_s), 2);
+    }
+
+    void errorWhilePausedKeepsItPausedWhereItWas()
+    {
+        m_player->play(track(u"long"_s));
+        QTRY_VERIFY(m_player->state() == Player::State::Playing && m_player->position() > 0);
+        m_player->seek(10'000);
+        QTRY_VERIFY(m_player->position() >= 10'000);
+        m_player->pause();
+        QTRY_COMPARE(m_player->state(), Player::State::Paused);
+
+        // The connection dropped while paused, say.
+        QMediaPlayer *active = nullptr;
+        for (QMediaPlayer *media : m_player->findChildren<QMediaPlayer *>()) {
+            if (media->source() == m_resolver->urls[u"long"_s] && media->mediaStatus() != QMediaPlayer::NoMedia) {
+                active = media;
+            }
+        }
+        QVERIFY(active);
+        Q_EMIT active->errorOccurred(QMediaPlayer::NetworkError, u"connection lost"_s);
+        QTRY_COMPARE(m_resolver->resolved.count(u"long"_s), 2);
+        QTRY_COMPARE(m_player->state(), Player::State::Paused);
+        QTest::qWait(300); // and does not start on its own
+        QCOMPARE(m_player->state(), Player::State::Paused);
+        QVERIFY(m_player->position() >= 9'000);
+
+        m_player->resume();
+        QTRY_VERIFY(m_player->state() == Player::State::Playing && m_player->position() > 10'000);
     }
 
     void onlyUndecodableAudioCostsItsCopies()

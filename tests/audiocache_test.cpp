@@ -434,6 +434,56 @@ private Q_SLOTS:
         QVERIFY(contents(file) == upstream.content);
     }
 
+    void aFailedWriteIsNoDownload()
+    {
+        QTemporaryDir dir;
+        Upstream upstream;
+        upstream.content = noise(300'000);
+        FakeResolver resolver;
+        resolver.urls[u"a"_s] = upstream.url();
+        OfflineAudio offline(dir.filePath(u"offline"_s), &resolver);
+        offline.setRetryDelay(100);
+        // The disk full: QFile takes the bytes into its buffer all the same.
+        QVERIFY(QFile::link(u"/dev/full"_s, dir.filePath(u"offline/a.part"_s)));
+        offline.setWanted({u"a"_s});
+        QTRY_VERIFY(resolver.invalidated.contains(u"a"_s));
+        QVERIFY(!QFile::exists(dir.filePath(u"offline/a.audio"_s)));
+        // Room again: complete, and whole.
+        QTRY_VERIFY(offline.find(u"a"_s));
+        QVERIFY(contents(*offline.find(u"a"_s)) == upstream.content);
+    }
+
+    void waitsForRoom()
+    {
+        QTemporaryDir dir;
+        Upstream upstream;
+        upstream.content = noise(300'000);
+        FakeResolver resolver;
+        resolver.urls[u"a"_s] = upstream.url();
+        OfflineAudio offline(dir.filePath(u"offline"_s), &resolver);
+        QSignalSpy changed(&offline, &OfflineAudio::changed);
+        qint64 free = 100LL * 1024 * 1024; // below what is left for the rest
+        offline.setFreeSpace([&free] {
+            return free;
+        });
+        offline.setWanted({u"a"_s});
+        QVERIFY(offline.isOutOfSpace());
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(resolver.resolved.isEmpty()); // not tried track after track
+
+        // Room, but not for this track (its size comes with the answer).
+        free = 200LL * 1024 * 1024 + 100'000;
+        offline.setWanted({u"a"_s});
+        QTRY_VERIFY(offline.isOutOfSpace());
+        QCOMPARE(resolver.resolved.size(), 1);
+        QVERIFY(QDir(dir.filePath(u"offline"_s)).entryList({u"*.part"_s}, QDir::Files).isEmpty());
+
+        free = 1LL << 40;
+        offline.setWanted({u"a"_s});
+        QTRY_VERIFY(offline.find(u"a"_s));
+        QVERIFY(!offline.isOutOfSpace());
+    }
+
     void copiesWhatWasPlayedLately()
     {
         QTemporaryDir dir;

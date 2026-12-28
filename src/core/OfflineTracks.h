@@ -20,9 +20,11 @@ public:
     virtual bool isAvailable(const QString &videoId) const = 0;
     //! The tracks to keep, in the order to download them; others are deleted.
     virtual void setWanted(const QStringList &videoIds) = 0;
+    //! Downloads wait for room on the device.
+    virtual bool isOutOfSpace() const { return false; }
 
 Q_SIGNALS:
-    //! A track's audio came or went.
+    //! A track's audio came or went, or isOutOfSpace() changed.
     void changed();
 };
 

@@ -218,14 +218,24 @@ void YTMusicProvider::fetchPlaylistPage(QJsonObject body, std::shared_ptr<Playli
             return;
         }
         if (fetch->pages == 0) {
+            // Every playlist has a title: without one, this is not the page
+            // we know how to read.
+            if (page->playlist.title.isEmpty()) {
+                fetch->promise.addResult(Result<CatalogPlaylist>(fail(Error::Kind::Parse, u"no playlist header in response"_s)));
+                fetch->promise.finish();
+                return;
+            }
             const QString id = fetch->playlist.id;
             fetch->playlist = page->playlist;
             fetch->playlist.id = id;
         }
         fetch->playlist.tracks.append(page->tracks);
-        if (!page->continuation.isEmpty() && ++fetch->pages < MaxPlaylistPages) {
-            fetchPlaylistPage({{u"continuation"_s, page->continuation}}, fetch);
-            return;
+        if (!page->continuation.isEmpty()) {
+            if (++fetch->pages < MaxPlaylistPages) {
+                fetchPlaylistPage({{u"continuation"_s, page->continuation}}, fetch);
+                return;
+            }
+            fetch->playlist.complete = false; // fine to show, not to save
         }
         fetch->promise.addResult(Result<CatalogPlaylist>(std::move(fetch->playlist)));
         fetch->promise.finish();
