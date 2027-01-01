@@ -659,7 +659,8 @@ private Q_SLOTS:
         for (const QString &id : {u"upload"_s, u"offline"_s, u"old"_s}) {
             library.setFavorite(::track(id), true);
         }
-        TrackListModel *favorites = context.favorites();
+        context.playlists()->open(library.favoritesPlaylistId());
+        TrackListModel *favorites = context.playlists()->openTracks();
         QCOMPARE(favorites->rowCount(), 3);
         // Saved in the same millisecond: in no set order.
         const auto row = [favorites](const QString &id) {

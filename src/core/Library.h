@@ -23,12 +23,18 @@ class Library : public QObject
 public:
     using QObject::QObject;
 
-    // --- Favourites: a set of tracks, newest first.
+    // --- Favourites: a playlist of its own (favoritesPlaylistId()), which holds
+    // each track once and cannot be renamed or deleted. Changes to it announce
+    // favoritesChanged() as well as playlistChanged().
+    virtual qint64 favoritesPlaylistId() const = 0;
     virtual bool isFavorite(const QString &videoId) const = 0;
-    //! `addedAt` restores a previous position (undo); empty means now.
-    virtual void setFavorite(const Track &track, bool favorite, const QDateTime &addedAt = {}) = 0;
+    //! A new favourite goes first. `addedAt` and `position` put back one
+    //! removed (undo); an empty `addedAt` means now.
+    virtual void setFavorite(const Track &track, bool favorite, const QDateTime &addedAt = {}, int position = 0) = 0;
     //! When the track was favourited; invalid if it is not a favourite.
     virtual QDateTime favoriteAddedAt(const QString &videoId) const = 0;
+    //! Where it is among the favourites; -1 if it is not one.
+    virtual int favoritePosition(const QString &videoId) const = 0;
     virtual TrackList favorites() const = 0;
 
     //! Brings a saved song's details up to date, such as links to its artists
@@ -36,14 +42,15 @@ public:
     virtual bool updateTrack(const Track &track) = 0;
 
     // --- Playlists: ordered lists that may repeat a track. Positions are 0-based.
-    //! Most recently changed first.
+    //! The user's own, most recently changed first: not the favourites, which
+    //! playlist() and the rest still take.
     virtual PlaylistList playlists() const = 0;
     virtual std::optional<Playlist> playlist(qint64 id) const = 0;
     virtual std::optional<qint64> createPlaylist(const QString &name, const QString &description = {}) = 0;
     virtual bool updatePlaylist(qint64 id, const QString &name, const QString &description) = 0;
     virtual bool deletePlaylist(qint64 id) = 0;
     virtual TrackList playlistTracks(qint64 id) const = 0;
-    //! Appends to the end.
+    //! Appends to the end. Not to the favourites: see setFavorite().
     virtual bool addToPlaylist(qint64 id, const TrackList &tracks) = 0;
     virtual bool removeFromPlaylist(qint64 id, int position) = 0;
     virtual bool movePlaylistTrack(qint64 id, int from, int to) = 0;

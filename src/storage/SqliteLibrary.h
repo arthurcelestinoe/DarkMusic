@@ -18,9 +18,11 @@ public:
 
     explicit SqliteLibrary(Database *database, QObject *parent = nullptr);
 
+    qint64 favoritesPlaylistId() const override { return m_favoritesId; }
     bool isFavorite(const QString &videoId) const override;
-    void setFavorite(const Track &track, bool favorite, const QDateTime &addedAt = {}) override;
+    void setFavorite(const Track &track, bool favorite, const QDateTime &addedAt = {}, int position = 0) override;
     QDateTime favoriteAddedAt(const QString &videoId) const override;
+    int favoritePosition(const QString &videoId) const override;
     TrackList favorites() const override;
     bool updateTrack(const Track &track) override;
 
@@ -54,8 +56,11 @@ private:
     PlaylistList queryPlaylists(const QString &where, const QVariantList &bindings) const;
     //! Runs one statement with positional bindings.
     bool run(const QString &sql, const QVariantList &bindings);
+    //! Tells the playlist changed: its tracks, and so the list of playlists.
+    void announce(qint64 id);
 
     Database *m_database;
+    qint64 m_favoritesId = 0;
 };
 
 } // namespace DarkMusic::Storage

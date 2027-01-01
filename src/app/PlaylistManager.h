@@ -23,6 +23,9 @@ class PlaylistManager : public QObject
     Q_PROPERTY(PlaylistListModel *list READ list CONSTANT)
     Q_PROPERTY(TrackListModel *openTracks READ openTracks CONSTANT)
     Q_PROPERTY(QString openName READ openName NOTIFY openNameChanged)
+    //! The open playlist is the favourites: it cannot be renamed or deleted.
+    Q_PROPERTY(bool openIsFavorites READ openIsFavorites NOTIFY openNameChanged)
+    Q_PROPERTY(qint64 favoritesId READ favoritesId CONSTANT)
     //! The open playlist's audio is kept on the device.
     Q_PROPERTY(bool openOffline READ openOffline WRITE setOpenOffline NOTIFY openOfflineChanged)
     //! How many of its tracks are on the device already.
@@ -42,6 +45,8 @@ public:
     PlaylistListModel *list() const { return m_list; }
     TrackListModel *openTracks() const { return m_openTracks; }
     QString openName() const { return m_openName; }
+    bool openIsFavorites() const { return m_openId != 0 && m_openId == favoritesId(); }
+    qint64 favoritesId() const { return m_library->favoritesPlaylistId(); }
     bool openOffline() const { return m_openOffline; }
     void setOpenOffline(bool offline);
     int openDownloaded() const { return m_openDownloaded; }
@@ -110,6 +115,8 @@ private:
         qint64 playlistId;
         DarkMusic::Track track;
         int position;
+        //! For the favourites, which are put back with it.
+        QDateTime addedAt;
     };
     std::optional<Removed> m_lastRemoved;
     //! The drag in progress: where the track was and where it is now.

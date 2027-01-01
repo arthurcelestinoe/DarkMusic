@@ -25,24 +25,18 @@ AppContext::AppContext(MusicProvider *provider, Library *library, Player *player
     , m_albumSearch(new CatalogSearchModel(provider, CatalogItem::Kind::Album, this))
     , m_artistSearch(new CatalogSearchModel(provider, CatalogItem::Kind::Artist, this))
     , m_playlistSearch(new CatalogSearchModel(provider, CatalogItem::Kind::Playlist, this))
-    , m_favorites(new TrackListModel(library, this))
     , m_history(new TrackListModel(library, this))
     , m_mostPlayed(new TrackListModel(library, this))
     , m_playlists(new PlaylistManager(library, offline, this))
     , m_lyrics(new LyricsModel(lyrics, player, this))
     , m_queueModel(new TrackListModel(library, this))
 {
-    const auto refreshFavorites = [this] {
-        m_favorites->setTracks(m_library->favorites());
-    };
     const auto refreshHistory = [this] {
         m_history->setTracks(m_library->recentlyPlayed());
         m_mostPlayed->setTracks(m_library->mostPlayed());
     };
-    refreshFavorites();
     refreshHistory();
 
-    connect(m_library, &Library::favoritesChanged, this, refreshFavorites);
     connect(m_library, &Library::favoritesChanged, this, &AppContext::currentIsFavoriteChanged);
     connect(m_library, &Library::historyChanged, this, refreshHistory);
     connect(m_player, &Player::trackChanged, this, &AppContext::currentIsFavoriteChanged);
@@ -323,7 +317,7 @@ void AppContext::setFavorite(const Track &track, bool favorite)
         return;
     }
     if (!favorite) {
-        m_lastRemovedFavorite = Removed{track, m_library->favoriteAddedAt(track.videoId)};
+        m_lastRemovedFavorite = Removed{track, m_library->favoriteAddedAt(track.videoId), m_library->favoritePosition(track.videoId)};
     }
     m_library->setFavorite(track, favorite);
     if (!favorite) {
@@ -360,6 +354,6 @@ void AppContext::undoRemoveFavorite()
 {
     if (m_lastRemovedFavorite) {
         const Removed removed = *std::exchange(m_lastRemovedFavorite, std::nullopt);
-        m_library->setFavorite(removed.track, true, removed.addedAt);
+        m_library->setFavorite(removed.track, true, removed.addedAt, removed.position);
     }
 }

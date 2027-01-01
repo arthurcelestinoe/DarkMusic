@@ -56,6 +56,24 @@ const QList<QStringList> Migrations = {
     {
         u"ALTER TABLE playlists ADD COLUMN offline INTEGER NOT NULL DEFAULT 0"_s,
     },
+    // 5: favourites become a playlist, so that they can be sorted, reordered and
+    // kept offline like the others
+    {
+        // '' for the user's own playlists; 'favorites' for the one of favourites.
+        u"ALTER TABLE playlists ADD COLUMN kind TEXT NOT NULL DEFAULT ''"_s,
+        u"CREATE UNIQUE INDEX playlists_kind ON playlists(kind) WHERE kind <> ''"_s,
+        u"INSERT INTO playlists (name, created_at, updated_at, kind)"
+        " SELECT 'Favorites', COALESCE(MIN(added_at), CAST(strftime('%s', 'now') AS INTEGER) * 1000),"
+        " COALESCE(MAX(added_at), CAST(strftime('%s', 'now') AS INTEGER) * 1000), 'favorites' FROM favorites"_s,
+        // In the order they were shown, newest first. (No window functions:
+        // older SQLite builds lack them.)
+        u"INSERT INTO playlist_entries (playlist_id, position, video_id, added_at)"
+        " SELECT (SELECT id FROM playlists WHERE kind = 'favorites'),"
+        " (SELECT COUNT(*) FROM favorites n WHERE n.added_at > f.added_at OR (n.added_at = f.added_at AND n.video_id < f.video_id)),"
+        " f.video_id, f.added_at FROM favorites f"
+        " ORDER BY f.added_at DESC, f.video_id"_s,
+        u"DROP TABLE favorites"_s,
+    },
 };
 }
 

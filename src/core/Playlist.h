@@ -26,6 +26,8 @@ struct Playlist {
     QString remoteId;
     //! Its tracks' audio is kept on the device.
     bool offline = false;
+    //! The favourites: not renamed nor deleted, each track in it once.
+    bool favorites = false;
 };
 
 using PlaylistList = QList<Playlist>;

@@ -81,8 +81,12 @@ void PlaylistManager::countDownloaded()
 
 void PlaylistManager::open(qint64 id)
 {
+    const bool wasFavorites = openIsFavorites();
     m_openId = id;
     refreshOpen();
+    if (openIsFavorites() != wasFavorites) {
+        Q_EMIT openNameChanged(); // which openIsFavorites follows, whatever the name
+    }
 }
 
 void PlaylistManager::refreshOpen()
@@ -171,11 +175,12 @@ void PlaylistManager::removeTrack(int row)
     }
     // Copy: removing refreshes the model that owns it.
     const Track track = *found;
+    const QDateTime addedAt = openIsFavorites() ? m_library->favoriteAddedAt(track.videoId) : QDateTime();
     if (!m_library->removeFromPlaylist(m_openId, row)) {
         Q_EMIT failed();
         return;
     }
-    m_lastRemoved = Removed{m_openId, track, row};
+    m_lastRemoved = Removed{m_openId, track, row, addedAt};
     Q_EMIT trackRemoved(track.title, m_openName);
 }
 
@@ -244,6 +249,10 @@ void PlaylistManager::undoRemoveTrack()
         return;
     }
     const Removed removed = *std::exchange(m_lastRemoved, std::nullopt);
+    if (removed.playlistId == m_library->favoritesPlaylistId()) {
+        m_library->setFavorite(removed.track, true, removed.addedAt, removed.position);
+        return;
+    }
     if (!m_library->addToPlaylist(removed.playlistId, {removed.track})) {
         Q_EMIT failed(); // e.g. the playlist was deleted meanwhile
         return;

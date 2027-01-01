@@ -50,6 +50,12 @@ Kirigami.ApplicationWindow {
         pageStack.push(page);
     }
 
+    // The favourites are a playlist, shown on the same page as the others.
+    function openFavorites() {
+        App.playlists.open(App.playlists.favoritesId);
+        openFromLibrary(playlistPage);
+    }
+
     function openPlaylist(id) {
         App.playlists.open(id);
         if (pageStack.currentItem !== playlistPage) {
@@ -290,7 +296,7 @@ Kirigami.ApplicationWindow {
             Kirigami.Action {
                 text: i18n("Favorites")
                 icon.name: "starred-symbolic"
-                onTriggered: root.openFromLibrary(favoritesPage)
+                onTriggered: root.openFavorites()
             },
             Kirigami.Action {
                 text: i18n("Recently played")
@@ -345,14 +351,6 @@ Kirigami.ApplicationWindow {
         }
 
         TrackListPage {
-            id: favoritesPage
-            title: i18n("Favorites")
-            tracks: App.favorites
-            emptyIcon: "starred-symbolic"
-            emptyText: i18n("No favorites yet")
-        }
-
-        TrackListPage {
             id: historyPage
             title: i18n("Recently played")
             tracks: App.history
@@ -363,7 +361,7 @@ Kirigami.ApplicationWindow {
 
         LibraryPage {
             id: libraryPage
-            onFavoritesRequested: root.openFromLibrary(favoritesPage)
+            onFavoritesRequested: root.openFavorites()
             onArtistsRequested: root.openFromLibrary(artistsPage)
             onAlbumsRequested: root.openFromLibrary(albumsPage)
             onPlaylistsRequested: root.openFromLibrary(playlistsPage)
@@ -402,9 +400,10 @@ Kirigami.ApplicationWindow {
 
         TrackListPage {
             id: playlistPage
-            title: App.plain(App.playlists.openName)
+            title: App.playlists.openIsFavorites ? i18n("Favorites") : App.plain(App.playlists.openName)
             tracks: App.playlists.openTracks
-            emptyText: i18n("This playlist is empty")
+            emptyIcon: App.playlists.openIsFavorites ? "starred-symbolic" : "media-playlist-append"
+            emptyText: App.playlists.openIsFavorites ? i18n("No favorites yet") : i18n("This playlist is empty")
             removable: true
             reorderable: true
             onRemoveRequested: row => App.playlists.removeTrack(row)
@@ -465,11 +464,13 @@ Kirigami.ApplicationWindow {
                 Kirigami.Action {
                     text: i18n("Rename")
                     icon.name: "edit-rename"
+                    visible: !App.playlists.openIsFavorites
                     onTriggered: renamePlaylistDialog.ask(App.playlists.openName)
                 },
                 Kirigami.Action {
                     text: i18n("Delete")
                     icon.name: "edit-delete"
+                    visible: !App.playlists.openIsFavorites
                     onTriggered: deletePlaylistDialog.open()
                 }
             ]

@@ -116,7 +116,7 @@ private Q_SLOTS:
 
     void migrationsApplied()
     {
-        QCOMPARE(m_db->schemaVersion(), 4);
+        QCOMPARE(m_db->schemaVersion(), 5);
     }
 
     void fileDatabasePersists()
@@ -126,12 +126,12 @@ private Q_SLOTS:
         {
             auto db = Database::open(path);
             QVERIFY(db.has_value());
-            QCOMPARE((*db)->schemaVersion(), 4);
+            QCOMPARE((*db)->schemaVersion(), 5);
             SqliteKeyValueStore(db->get()).setValue(u"k"_s, u"v"_s);
         }
         auto db = Database::open(path);
         QVERIFY(db.has_value());
-        QCOMPARE((*db)->schemaVersion(), 4);
+        QCOMPARE((*db)->schemaVersion(), 5);
         QCOMPARE(SqliteKeyValueStore(db->get()).value(u"k"_s), u"v"_s);
     }
 
@@ -257,6 +257,114 @@ private Q_SLOTS:
         QCOMPARE(library.favorites().size(), 1);
     }
 
+    void favoritesAreAPlaylist()
+    {
+        SqliteLibrary library(m_db.get());
+        const qint64 id = library.favoritesPlaylistId();
+        QVERIFY(id > 0);
+        QVERIFY(library.playlist(id)->favorites);
+        // Not among the user's own, which can be renamed and deleted.
+        const qint64 own = *library.createPlaylist(u"Own"_s);
+        QCOMPARE(library.playlists().size(), 1);
+        QCOMPARE(library.playlists().first().id, own);
+        QVERIFY(!library.playlists().first().favorites);
+        QVERIFY(!library.updatePlaylist(id, u"Renamed"_s, {}));
+        QVERIFY(!library.deletePlaylist(id));
+        // Each track once: the star adds, not addToPlaylist().
+        QVERIFY(!library.addToPlaylist(id, {track(u"a"_s)}));
+
+        library.setFavorite(track(u"a"_s), true);
+        library.setFavorite(track(u"b"_s), true);
+        library.setFavorite(track(u"c"_s), true);
+        QCOMPARE(library.playlist(id)->trackCount, 3);
+        QCOMPARE(library.favoritePosition(u"c"_s), 0); // the new one first
+        QCOMPARE(library.favoritePosition(u"x"_s), -1);
+
+        // What playlists do, announced as a change of favourites.
+        QSignalSpy favoritesChanged(&library, &Library::favoritesChanged);
+        QSignalSpy playlistChanged(&library, &Library::playlistChanged);
+        QVERIFY(library.movePlaylistTrack(id, 0, 2));
+        QCOMPARE(library.favoritePosition(u"c"_s), 2);
+        QVERIFY(library.sortPlaylist(id, PlaylistOrder::Title, Qt::AscendingOrder));
+        QCOMPARE(library.favoritePosition(u"a"_s), 0);
+        QVERIFY(library.removeFromPlaylist(id, 0));
+        QVERIFY(!library.isFavorite(u"a"_s));
+        QCOMPARE(favoritesChanged.count(), 3);
+        QCOMPARE(playlistChanged.count(), 3);
+        QCOMPARE(playlistChanged.first().first().toLongLong(), id);
+        QVERIFY(library.setPlaylistOffline(id, true));
+        QCOMPARE(library.offlineTracks()->size(), 2);
+
+        // Changes to other playlists are not about favourites.
+        QVERIFY(library.addToPlaylist(own, {track(u"a"_s)}));
+        QCOMPARE(favoritesChanged.count(), 3);
+    }
+
+    void upgradesVersion4Database()
+    {
+        // Favourites of 0.1 become a playlist: in the same order, with their dates.
+        QTemporaryDir dir;
+        const QString path = dir.filePath(u"v4.sqlite"_s);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(u"QSQLITE"_s, u"v4"_s);
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            for (const auto &sql : {
+                     u"CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER)"_s,
+                     u"CREATE TABLE stream_cache (video_id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, manifest TEXT NOT NULL)"_s,
+                     u"CREATE TABLE tracks (video_id TEXT PRIMARY KEY, title TEXT NOT NULL, artists TEXT NOT NULL, album TEXT NOT NULL DEFAULT '',"
+                     " duration INTEGER NOT NULL DEFAULT 0, thumbnail TEXT NOT NULL DEFAULT '')"_s,
+                     u"CREATE TABLE favorites (video_id TEXT PRIMARY KEY REFERENCES tracks(video_id), added_at INTEGER NOT NULL)"_s,
+                     u"CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, video_id TEXT NOT NULL REFERENCES tracks(video_id),"
+                     " played_at INTEGER NOT NULL)"_s,
+                     u"CREATE INDEX history_played_at ON history(played_at DESC)"_s,
+                     u"CREATE TABLE playlists (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',"
+                     " created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, remote_id TEXT UNIQUE)"_s,
+                     u"CREATE TABLE playlist_entries (id INTEGER PRIMARY KEY,"
+                     " playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,"
+                     " position INTEGER NOT NULL, video_id TEXT NOT NULL REFERENCES tracks(video_id), added_at INTEGER NOT NULL)"_s,
+                     u"CREATE INDEX playlist_entries_order ON playlist_entries(playlist_id, position)"_s,
+                     u"CREATE INDEX playlist_entries_video ON playlist_entries(video_id)"_s,
+                     u"CREATE INDEX favorites_added_at ON favorites(added_at DESC)"_s,
+                     u"ALTER TABLE tracks ADD COLUMN album_id TEXT NOT NULL DEFAULT ''"_s,
+                     u"ALTER TABLE tracks ADD COLUMN artist_ids TEXT NOT NULL DEFAULT '[]'"_s,
+                     u"ALTER TABLE playlists ADD COLUMN offline INTEGER NOT NULL DEFAULT 0"_s,
+                     u"INSERT INTO tracks (video_id, title, artists) VALUES ('a', 'A', '[]'), ('b', 'B', '[]'), ('c', 'C', '[]'), ('d', 'D', '[]')"_s,
+                     u"INSERT INTO favorites VALUES ('a', 3000), ('b', 1000), ('c', 2000), ('d', 2000)"_s,
+                     u"INSERT INTO playlists (name, created_at, updated_at, offline) VALUES ('Mine', 1, 1, 1)"_s,
+                     u"INSERT INTO playlist_entries (playlist_id, position, video_id, added_at) VALUES (1, 0, 'b', 5)"_s,
+                     u"PRAGMA user_version = 4"_s,
+                 }) {
+                QVERIFY2(q.exec(sql), qPrintable(sql));
+            }
+            q.finish();
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(u"v4"_s);
+
+        auto db = Database::open(path);
+        QVERIFY2(db.has_value(), db ? "" : qPrintable(db.error().message));
+        QCOMPARE((*db)->schemaVersion(), 5);
+        SqliteLibrary library(db->get());
+        QStringList ids;
+        for (const Track &t : library.favorites()) {
+            ids.append(t.videoId);
+        }
+        QCOMPARE(ids, (QStringList{u"a"_s, u"c"_s, u"d"_s, u"b"_s})); // newest first, as shown
+        QCOMPARE(library.favoriteAddedAt(u"c"_s).toMSecsSinceEpoch(), 2000);
+        const auto favorites = library.playlist(library.favoritesPlaylistId());
+        QCOMPARE(favorites->createdAt.toMSecsSinceEpoch(), 1000);
+        QVERIFY(!favorites->offline);
+        // The user's own playlist, untouched.
+        QCOMPARE(library.playlists().size(), 1);
+        QCOMPARE(library.playlists().first().name, u"Mine"_s);
+        QVERIFY(library.playlists().first().offline);
+        QCOMPARE(library.playlistTracks(1).size(), 1);
+        QSqlQuery gone(db->get()->connection());
+        QVERIFY(!gone.exec(u"SELECT 1 FROM favorites"_s));
+    }
+
     void upgradesVersion1Database()
     {
         // A database left by the first release: favourites must survive v2.
@@ -289,7 +397,7 @@ private Q_SLOTS:
 
         auto db = Database::open(path);
         QVERIFY2(db.has_value(), db ? "" : qPrintable(db.error().message));
-        QCOMPARE((*db)->schemaVersion(), 4);
+        QCOMPARE((*db)->schemaVersion(), 5);
         SqliteLibrary library(db->get());
         QCOMPARE(library.favorites().size(), 1);
         const auto created = library.createPlaylist(u"New"_s);
@@ -462,11 +570,18 @@ private Q_SLOTS:
         const QDateTime addedA = library.favoriteAddedAt(u"a"_s);
         QVERIFY(addedA.isValid());
 
+        library.setFavorite(track(u"c"_s), true);
+        QCOMPARE(library.favoritePosition(u"a"_s), 2);
+
         library.setFavorite(track(u"a"_s), false);
         QVERIFY(!library.favoriteAddedAt(u"a"_s).isValid());
-        library.setFavorite(track(u"a"_s), true, addedA);
+        library.setFavorite(track(u"a"_s), true, addedA, 2);
         QCOMPARE(library.favoriteAddedAt(u"a"_s), addedA);
-        QCOMPARE(library.favorites().last().videoId, u"a"_s); // still the oldest
+        QCOMPARE(library.favorites().last().videoId, u"a"_s); // where it was
+        // Past the end: at the end.
+        library.setFavorite(track(u"a"_s), false);
+        library.setFavorite(track(u"a"_s), true, addedA, 99);
+        QCOMPARE(library.favoritePosition(u"a"_s), 2);
     }
 
     void trackMetadataUpdatesWithoutLosingData()

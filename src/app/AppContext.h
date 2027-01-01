@@ -42,7 +42,6 @@ class AppContext : public QObject
     Q_PROPERTY(CatalogSearchModel *albumSearch READ albumSearch CONSTANT)
     Q_PROPERTY(CatalogSearchModel *artistSearch READ artistSearch CONSTANT)
     Q_PROPERTY(CatalogSearchModel *playlistSearch READ playlistSearch CONSTANT)
-    Q_PROPERTY(TrackListModel *favorites READ favorites CONSTANT)
     Q_PROPERTY(TrackListModel *history READ history CONSTANT)
     Q_PROPERTY(TrackListModel *mostPlayed READ mostPlayed CONSTANT)
     Q_PROPERTY(PlaylistManager *playlists READ playlists CONSTANT)
@@ -82,7 +81,6 @@ public:
     CatalogSearchModel *albumSearch() const { return m_albumSearch; }
     CatalogSearchModel *artistSearch() const { return m_artistSearch; }
     CatalogSearchModel *playlistSearch() const { return m_playlistSearch; }
-    TrackListModel *favorites() const { return m_favorites; }
     LyricsModel *lyrics() const { return m_lyrics; }
     TrackListModel *history() const { return m_history; }
     TrackListModel *mostPlayed() const { return m_mostPlayed; }
@@ -168,7 +166,6 @@ private:
     CatalogSearchModel *m_albumSearch;
     CatalogSearchModel *m_artistSearch;
     CatalogSearchModel *m_playlistSearch;
-    TrackListModel *m_favorites;
     TrackListModel *m_history;
     Settings *m_settings = nullptr;
     TrackListModel *m_mostPlayed;
@@ -183,6 +180,7 @@ private:
     struct Removed {
         DarkMusic::Track track;
         QDateTime addedAt;
+        int position;
     };
     std::optional<Removed> m_lastRemovedFavorite;
     //! Links found by findLinks(), by video id; an empty list if there are none.

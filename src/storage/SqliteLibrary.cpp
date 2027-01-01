@@ -72,6 +72,22 @@ SqliteLibrary::SqliteLibrary(Database *database, QObject *parent)
     : Library(parent)
     , m_database(database)
 {
+    // Made by the migrations, and never deleted.
+    QSqlQuery query(m_database->connection());
+    if (query.exec(u"SELECT id FROM playlists WHERE kind = 'favorites'"_s) && query.next()) {
+        m_favoritesId = query.value(0).toLongLong();
+    } else {
+        qCWarning(lcStorage) << "no playlist of favourites";
+    }
+}
+
+void SqliteLibrary::announce(qint64 id)
+{
+    Q_EMIT playlistChanged(id);
+    if (id == m_favoritesId) {
+        Q_EMIT favoritesChanged();
+    }
+    Q_EMIT playlistsChanged();
 }
 
 bool SqliteLibrary::run(const QString &sql, const QVariantList &bindings)
@@ -135,40 +151,55 @@ TrackList SqliteLibrary::queryTracks(const QString &sql, const QVariantList &bin
 
 bool SqliteLibrary::isFavorite(const QString &videoId) const
 {
-    return favoriteAddedAt(videoId).isValid();
+    return favoritePosition(videoId) >= 0;
 }
 
 QDateTime SqliteLibrary::favoriteAddedAt(const QString &videoId) const
 {
     QSqlQuery query(m_database->connection());
-    query.prepare(u"SELECT added_at FROM favorites WHERE video_id = ?"_s);
+    query.prepare(u"SELECT added_at FROM playlist_entries WHERE playlist_id = ? AND video_id = ?"_s);
+    query.addBindValue(m_favoritesId);
     query.addBindValue(videoId);
     return exec(query) && query.next() ? fromMsecs(query.value(0)) : QDateTime();
 }
 
-void SqliteLibrary::setFavorite(const Track &track, bool favorite, const QDateTime &addedAt)
+int SqliteLibrary::favoritePosition(const QString &videoId) const
 {
-    if (track.videoId.isEmpty() || isFavorite(track.videoId) == favorite) {
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"SELECT position FROM playlist_entries WHERE playlist_id = ? AND video_id = ?"_s);
+    query.addBindValue(m_favoritesId);
+    query.addBindValue(videoId);
+    return exec(query) && query.next() ? query.value(0).toInt() : -1;
+}
+
+void SqliteLibrary::setFavorite(const Track &track, bool favorite, const QDateTime &addedAt, int position)
+{
+    if (track.videoId.isEmpty() || m_favoritesId == 0) {
         return;
     }
-    bool ok = false;
-    if (favorite) {
-        Transaction transaction(m_database->connection());
-        ok = upsertTrack(track)
-            && run(u"INSERT INTO favorites (video_id, added_at) VALUES (?, ?)"_s,
-                   {track.videoId, addedAt.isValid() ? addedAt.toMSecsSinceEpoch() : now()})
-            && transaction.commit();
-    } else {
-        ok = run(u"DELETE FROM favorites WHERE video_id = ?"_s, {track.videoId});
+    const int current = favoritePosition(track.videoId);
+    if ((current >= 0) == favorite) {
+        return;
     }
+    if (!favorite) {
+        removeFromPlaylist(m_favoritesId, current);
+        return;
+    }
+    const int at = std::clamp(position, 0, playlistSize(m_favoritesId));
+    Transaction transaction(m_database->connection());
+    const bool ok = upsertTrack(track)
+        && run(u"UPDATE playlist_entries SET position = position + 1 WHERE playlist_id = ? AND position >= ?"_s, {m_favoritesId, at})
+        && run(u"INSERT INTO playlist_entries (playlist_id, position, video_id, added_at) VALUES (?, ?, ?, ?)"_s,
+               {m_favoritesId, at, track.videoId, addedAt.isValid() ? addedAt.toMSecsSinceEpoch() : now()})
+        && touchPlaylist(m_favoritesId) && transaction.commit();
     if (ok) {
-        Q_EMIT favoritesChanged();
+        announce(m_favoritesId);
     }
 }
 
 TrackList SqliteLibrary::favorites() const
 {
-    return queryTracks(u"SELECT %1 FROM favorites f JOIN tracks t USING (video_id) ORDER BY f.added_at DESC"_s.arg(TrackColumns), {});
+    return playlistTracks(m_favoritesId);
 }
 
 bool SqliteLibrary::updateTrack(const Track &track)
@@ -188,7 +219,7 @@ bool SqliteLibrary::updateTrack(const Track &track)
 PlaylistList SqliteLibrary::queryPlaylists(const QString &where, const QVariantList &bindings) const
 {
     QSqlQuery query(m_database->connection());
-    query.prepare(u"SELECT p.id, p.name, p.description, p.created_at, p.updated_at, p.remote_id, p.offline,"
+    query.prepare(u"SELECT p.id, p.name, p.description, p.created_at, p.updated_at, p.remote_id, p.offline, p.kind,"
                   " COUNT(e.id), COALESCE(SUM(t.duration), 0),"
                   " (SELECT t1.thumbnail FROM playlist_entries e1 JOIN tracks t1 USING (video_id)"
                   "  WHERE e1.playlist_id = p.id ORDER BY e1.position LIMIT 1)"
@@ -210,9 +241,10 @@ PlaylistList SqliteLibrary::queryPlaylists(const QString &where, const QVariantL
             p.updatedAt = fromMsecs(query.value(4));
             p.remoteId = query.value(5).toString();
             p.offline = query.value(6).toBool();
-            p.trackCount = query.value(7).toInt();
-            p.durationSeconds = query.value(8).toInt();
-            p.thumbnail = QUrl(query.value(9).toString());
+            p.favorites = query.value(7).toString() == u"favorites"_s;
+            p.trackCount = query.value(8).toInt();
+            p.durationSeconds = query.value(9).toInt();
+            p.thumbnail = QUrl(query.value(10).toString());
             result.append(p);
         }
     }
@@ -221,7 +253,7 @@ PlaylistList SqliteLibrary::queryPlaylists(const QString &where, const QVariantL
 
 PlaylistList SqliteLibrary::playlists() const
 {
-    return queryPlaylists({}, {});
+    return queryPlaylists(u"WHERE p.kind = ''"_s, {});
 }
 
 std::optional<Playlist> SqliteLibrary::playlist(qint64 id) const
@@ -273,7 +305,7 @@ bool SqliteLibrary::updatePlaylist(qint64 id, const QString &name, const QString
         return false;
     }
     QSqlQuery query(m_database->connection());
-    query.prepare(u"UPDATE playlists SET name = ?, description = ?, updated_at = ? WHERE id = ?"_s);
+    query.prepare(u"UPDATE playlists SET name = ?, description = ?, updated_at = ? WHERE id = ? AND kind = ''"_s);
     query.addBindValue(trimmed);
     query.addBindValue(text(description));
     query.addBindValue(now());
@@ -289,7 +321,7 @@ bool SqliteLibrary::deletePlaylist(qint64 id)
 {
     // Entries go with it (ON DELETE CASCADE).
     QSqlQuery query(m_database->connection());
-    query.prepare(u"DELETE FROM playlists WHERE id = ?"_s);
+    query.prepare(u"DELETE FROM playlists WHERE id = ? AND kind = ''"_s);
     query.addBindValue(id);
     if (!exec(query) || query.numRowsAffected() == 0) {
         return false;
@@ -340,7 +372,7 @@ TrackList SqliteLibrary::playlistTracks(qint64 id) const
 
 bool SqliteLibrary::addToPlaylist(qint64 id, const TrackList &tracks)
 {
-    if (tracks.isEmpty() || !playlist(id)) {
+    if (tracks.isEmpty() || id == m_favoritesId || !playlist(id)) {
         return false;
     }
     Transaction transaction(m_database->connection());
@@ -359,8 +391,7 @@ bool SqliteLibrary::addToPlaylist(qint64 id, const TrackList &tracks)
     if (!touchPlaylist(id) || !transaction.commit()) {
         return false;
     }
-    Q_EMIT playlistChanged(id);
-    Q_EMIT playlistsChanged();
+    announce(id);
     return true;
 }
 
@@ -417,8 +448,7 @@ std::optional<qint64> SqliteLibrary::importPlaylist(const QString &remoteId, con
     if (!touchPlaylist(*id) || !transaction.commit()) {
         return std::nullopt;
     }
-    Q_EMIT playlistChanged(*id);
-    Q_EMIT playlistsChanged();
+    announce(*id);
     return id;
 }
 
@@ -432,8 +462,7 @@ bool SqliteLibrary::removeFromPlaylist(qint64 id, int position)
         && run(u"UPDATE playlist_entries SET position = position - 1 WHERE playlist_id = ? AND position > ?"_s, {id, position})
         && touchPlaylist(id) && transaction.commit();
     if (ok) {
-        Q_EMIT playlistChanged(id);
-        Q_EMIT playlistsChanged();
+        announce(id);
     }
     return ok;
 }
@@ -465,8 +494,7 @@ bool SqliteLibrary::movePlaylistTrack(qint64 id, int from, int to)
     const bool ok = shifted && run(u"UPDATE playlist_entries SET position = ? WHERE id = ?"_s, {to, entry}) && touchPlaylist(id)
         && transaction.commit();
     if (ok) {
-        Q_EMIT playlistChanged(id);
-        Q_EMIT playlistsChanged();
+        announce(id);
     }
     return ok;
 }
@@ -561,8 +589,7 @@ bool SqliteLibrary::setPlaylistOrder(qint64 id, const QList<qint64> &entries)
     if (!touchPlaylist(id) || !transaction.commit()) {
         return false;
     }
-    Q_EMIT playlistChanged(id);
-    Q_EMIT playlistsChanged();
+    announce(id);
     return true;
 }
 
