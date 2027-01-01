@@ -418,7 +418,8 @@ Kirigami.ApplicationWindow {
                 ? i18n("Waiting for Wi-Fi: %1 of %2 downloaded", App.playlists.openDownloaded, App.playlists.openTracks.count)
                 : i18n("Downloading for offline: %1 of %2", App.playlists.openDownloaded, App.playlists.openTracks.count)
 
-            actions: [
+            // After Play and Shuffle: `actions` would replace them.
+            extraActions: [
                 // Its tracks stay on the device, those added later too.
                 Kirigami.Action {
                     text: i18n("Keep offline")
