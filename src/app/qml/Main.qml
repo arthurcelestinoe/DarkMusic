@@ -50,6 +50,25 @@ Kirigami.ApplicationWindow {
         pageStack.push(page);
     }
 
+    // Playlist files go through the system's file picker: FilePicker on the
+    // desktop, QtQuick.Dialogs on Android (see FilePicker.h).
+    readonly property string playlistFilter: i18n("DarkMusic playlists (*.json)")
+    function exportOpenPlaylist() {
+        if (FilePicker.available) {
+            FilePicker.save(i18n("Export playlist"), App.playlists.exportFileName(), playlistFilter,
+                            file => App.playlists.exportOpen(file));
+        } else {
+            androidFileDialogs.item.exportOpen();
+        }
+    }
+    function importPlaylist() {
+        if (FilePicker.available) {
+            FilePicker.open(i18n("Import playlist"), playlistFilter, file => App.playlists.importFile(file, i18n("Imported playlist")));
+        } else {
+            androidFileDialogs.item.importFile();
+        }
+    }
+
     // The favourites are a playlist, shown on the same page as the others.
     function openFavorites() {
         App.playlists.open(App.playlists.favoritesId);
@@ -203,6 +222,33 @@ Kirigami.ApplicationWindow {
         }
         function onFailed() {
             root.showPassiveNotification(i18n("The playlist could not be changed"));
+        }
+        function onExported(playlist) {
+            root.showPassiveNotification(App.plain(i18n("Exported %1", playlist)));
+        }
+        function onExportFailed() {
+            root.showPassiveNotification(i18n("The playlist could not be saved to that file"));
+        }
+        function onImported(id, playlist, skipped) {
+            root.showPassiveNotification(App.plain(skipped > 0
+                ? i18np("Imported %2, without %1 song that could not be read", "Imported %2, without %1 songs that could not be read", skipped, playlist)
+                : i18n("Imported %1", playlist)));
+            root.openPlaylist(id);
+        }
+        function onImportFailed(newer) {
+            root.showPassiveNotification(newer
+                ? i18n("This playlist was exported by a newer DarkMusic: update it to import the playlist")
+                : i18n("This file is not a DarkMusic playlist"), "long");
+        }
+    }
+
+    // Android's pickers, in a file of their own: loaded only there, so that
+    // the desktop packages need no QtQuick.Dialogs.
+    Loader {
+        id: androidFileDialogs
+        active: !FilePicker.available
+        sourceComponent: PlaylistFileDialogs {
+            filter: root.playlistFilter
         }
     }
 
@@ -396,6 +442,7 @@ Kirigami.ApplicationWindow {
             id: playlistsPage
             onPlaylistRequested: id => root.openPlaylist(id)
             onNewPlaylistRequested: newPlaylistDialog.ask("")
+            onImportRequested: root.importPlaylist()
         }
 
         TrackListPage {
@@ -460,6 +507,12 @@ Kirigami.ApplicationWindow {
                         text: i18n("Date added, newest first")
                         onTriggered: App.playlists.sortOpen("added", true)
                     }
+                },
+                Kirigami.Action {
+                    text: i18n("Export…")
+                    icon.name: "document-export"
+                    enabled: App.playlists.openTracks.count > 0
+                    onTriggered: root.exportOpenPlaylist()
                 },
                 Kirigami.Action {
                     text: i18n("Rename")

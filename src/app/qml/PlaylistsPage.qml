@@ -11,15 +11,24 @@ Kirigami.ScrollablePage {
 
     signal playlistRequested(int playlistId)
     signal newPlaylistRequested()
+    signal importRequested()
 
     title: i18n("Playlists")
 
-    actions: Kirigami.Action {
-        id: newAction
-        text: i18n("New playlist")
-        icon.name: "list-add"
-        onTriggered: page.newPlaylistRequested()
-    }
+    actions: [
+        Kirigami.Action {
+            id: newAction
+            text: i18n("New playlist")
+            icon.name: "list-add"
+            onTriggered: page.newPlaylistRequested()
+        },
+        // A file exported from DarkMusic, on this device or another.
+        Kirigami.Action {
+            text: i18n("Import…")
+            icon.name: "document-import"
+            onTriggered: page.importRequested()
+        }
+    ]
 
     ListView {
         id: list

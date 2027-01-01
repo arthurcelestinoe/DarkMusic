@@ -370,6 +370,73 @@ TrackList SqliteLibrary::playlistTracks(qint64 id) const
                        {id});
 }
 
+QList<PlaylistEntry> SqliteLibrary::playlistEntries(qint64 id) const
+{
+    const TrackList tracks = playlistTracks(id);
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"SELECT added_at FROM playlist_entries WHERE playlist_id = ? ORDER BY position"_s);
+    query.addBindValue(id);
+    QList<PlaylistEntry> entries;
+    if (!exec(query)) {
+        return entries;
+    }
+    for (const Track &track : tracks) {
+        if (!query.next()) {
+            break;
+        }
+        entries.append({track, fromMsecs(query.value(0))});
+    }
+    return entries;
+}
+
+std::optional<qint64> SqliteLibrary::createPlaylist(const PlaylistData &playlist)
+{
+    const QString name = playlist.name.trimmed();
+    if (name.isEmpty()) {
+        return std::nullopt;
+    }
+    // One transaction: a playlist is either all there or not at all.
+    Transaction transaction(m_database->connection());
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"INSERT INTO playlists (name, description, created_at, updated_at) VALUES (?, ?, ?, ?)"_s);
+    const qint64 t = now();
+    for (const QVariant &value : QVariantList{name, text(playlist.description), t, t}) {
+        query.addBindValue(value);
+    }
+    if (!exec(query)) {
+        return std::nullopt;
+    }
+    const qint64 id = query.lastInsertId().toLongLong();
+    int position = 0;
+    for (const PlaylistEntry &entry : playlist.entries) {
+        if (entry.track.videoId.isEmpty()) {
+            continue;
+        }
+        const qint64 addedAt = entry.addedAt.isValid() ? entry.addedAt.toMSecsSinceEpoch() : t;
+        // A file says less than the service, and may be old: what the library
+        // knows of a track stays.
+        if (!run(u"INSERT INTO tracks (video_id, title, artists, album, duration, thumbnail, album_id, artist_ids)"
+                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (video_id) DO NOTHING"_s,
+                 {entry.track.videoId,
+                  text(entry.track.title),
+                  jsonFrom(entry.track.artists),
+                  text(entry.track.album),
+                  entry.track.durationSeconds,
+                  text(entry.track.thumbnail.toString()),
+                  text(entry.track.albumId),
+                  std::ranges::all_of(entry.track.artistIds, &QString::isEmpty) ? u"[]"_s : jsonFrom(entry.track.artistIds)})
+            || !run(u"INSERT INTO playlist_entries (playlist_id, position, video_id, added_at) VALUES (?, ?, ?, ?)"_s,
+                    {id, position++, entry.track.videoId, addedAt})) {
+            return std::nullopt;
+        }
+    }
+    if (!transaction.commit()) {
+        return std::nullopt;
+    }
+    announce(id);
+    return id;
+}
+
 bool SqliteLibrary::addToPlaylist(qint64 id, const TrackList &tracks)
 {
     if (tracks.isEmpty() || id == m_favoritesId || !playlist(id)) {

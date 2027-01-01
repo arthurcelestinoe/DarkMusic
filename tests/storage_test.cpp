@@ -300,6 +300,29 @@ private Q_SLOTS:
         QCOMPARE(favoritesChanged.count(), 3);
     }
 
+    void createsAPlaylistFromData()
+    {
+        SqliteLibrary library(m_db.get());
+        Track known = track(u"a"_s);
+        library.setFavorite(known, true);
+        Track stale = known;
+        stale.title = u"Renamed by the file"_s;
+        const QDateTime added = QDateTime::fromMSecsSinceEpoch(1000, QTimeZone::UTC);
+        QSignalSpy changed(&library, &Library::playlistsChanged);
+
+        const auto id = library.createPlaylist(PlaylistData{u" Imported "_s, u"D"_s, {{stale, added}, {track(u"b"_s), {}}, {track(u"a"_s), {}}}});
+        QVERIFY(id);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(library.playlist(*id)->name, u"Imported"_s);
+        const auto entries = library.playlistEntries(*id);
+        QCOMPARE(entries.size(), 3);
+        QCOMPARE(entries.at(0).track.title, known.title); // what the library knew stays
+        QCOMPARE(entries.at(0).addedAt, added);
+        QVERIFY(entries.at(1).addedAt.isValid()); // unknown: now
+        QCOMPARE(entries.at(1).track.videoId, u"b"_s);
+        QVERIFY(!library.createPlaylist(PlaylistData{u"  "_s, {}, {}}));
+    }
+
     void upgradesVersion4Database()
     {
         // Favourites of 0.1 become a playlist: in the same order, with their dates.

@@ -19,6 +19,7 @@ struct Error {
         NoStreams, //!< the service answered but gave nothing we can play
         Config, //!< bad local configuration (client profiles, ...)
         Storage, //!< the local database failed
+        Unsupported, //!< a file made by a newer version, which this one cannot read
     };
 
     Kind kind;

@@ -50,6 +50,10 @@ public:
     virtual bool updatePlaylist(qint64 id, const QString &name, const QString &description) = 0;
     virtual bool deletePlaylist(qint64 id) = 0;
     virtual TrackList playlistTracks(qint64 id) const = 0;
+    //! Its tracks with when each was added, in their order.
+    virtual QList<PlaylistEntry> playlistEntries(qint64 id) const = 0;
+    //! A new playlist of the user's with those tracks, in one go (an import).
+    virtual std::optional<qint64> createPlaylist(const PlaylistData &playlist) = 0;
     //! Appends to the end. Not to the favourites: see setFavorite().
     virtual bool addToPlaylist(qint64 id, const TrackList &tracks) = 0;
     virtual bool removeFromPlaylist(qint64 id, int position) = 0;

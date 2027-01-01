@@ -22,6 +22,8 @@ add_library(darkmusic_core STATIC
     Lyrics.cpp
     OfflineTracks.h
     Playlist.h
+    PlaylistFile.h
+    PlaylistFile.cpp
     PlayQueue.h
     PlayQueue.cpp
 )

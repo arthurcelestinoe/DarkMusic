@@ -208,6 +208,60 @@ private Q_SLOTS:
         QVERIFY(!manager.deleteOpen());
     }
 
+    void exportsAndImportsPlaylists()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        PlaylistManager manager(&library);
+        const qint64 id = *library.createPlaylist(u"Road / trip: *best*"_s);
+        QVERIFY(library.addToPlaylist(id, {track(u"a"_s), track(u"b"_s)}));
+        manager.open(id);
+        QCOMPARE(manager.exportFileName(), u"Road _ trip_ _best_.json"_s);
+
+        QTemporaryDir dir;
+        const QUrl file = QUrl::fromLocalFile(dir.filePath(u"out.json"_s));
+        QSignalSpy exported(&manager, &PlaylistManager::exported);
+        manager.exportOpen(file);
+        QCOMPARE(exported.count(), 1);
+
+        QSignalSpy imported(&manager, &PlaylistManager::imported);
+        manager.importFile(file, u"Fallback"_s);
+        QCOMPARE(imported.count(), 1);
+        const qint64 copy = imported.first().at(0).toLongLong();
+        QVERIFY(copy != id);
+        QCOMPARE(imported.first().at(1).toString(), u"Road / trip: *best*"_s);
+        QCOMPARE(imported.first().at(2).toInt(), 0);
+        QCOMPARE(library.playlistTracks(copy).size(), 2);
+        QCOMPARE(library.playlistTracks(copy).last().videoId, u"b"_s);
+        QCOMPARE(library.playlists().size(), 2);
+
+        // Anything else is refused, and says whether a newer version made it.
+        QSignalSpy failed(&manager, &PlaylistManager::importFailed);
+        QFile other(dir.filePath(u"other.json"_s));
+        QVERIFY(other.open(QIODevice::WriteOnly));
+        other.write(R"({"format": "darkmusic.playlist", "version": 9, "tracks": []})");
+        other.close();
+        manager.importFile(QUrl::fromLocalFile(other.fileName()), u"Fallback"_s);
+        manager.importFile(QUrl::fromLocalFile(dir.filePath(u"missing.json"_s)), u"Fallback"_s);
+        QCOMPARE(failed.count(), 2);
+        QCOMPARE(failed.at(0).first().toBool(), true);
+        QCOMPARE(failed.at(1).first().toBool(), false);
+        QCOMPARE(library.playlists().size(), 2);
+
+        // No name in the file: the one given.
+        QVERIFY(other.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        other.write(R"({"format": "darkmusic.playlist", "version": 1, "tracks": [{"videoId": "c", "title": "C"}]})");
+        other.close();
+        manager.importFile(QUrl::fromLocalFile(other.fileName()), u"Fallback"_s);
+        QCOMPARE(imported.last().at(1).toString(), u"Fallback"_s);
+
+        // A folder that is not there: nothing written, and said so.
+        QSignalSpy exportFailed(&manager, &PlaylistManager::exportFailed);
+        manager.exportOpen(QUrl::fromLocalFile(dir.filePath(u"no/such/dir/x.json"_s)));
+        QCOMPARE(exportFailed.count(), 1);
+    }
+
     void keepsPlaylistsOffline()
     {
         struct FakeOffline : OfflineTracks {

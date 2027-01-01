@@ -32,6 +32,8 @@ public:
     bool updatePlaylist(qint64 id, const QString &name, const QString &description) override;
     bool deletePlaylist(qint64 id) override;
     TrackList playlistTracks(qint64 id) const override;
+    QList<PlaylistEntry> playlistEntries(qint64 id) const override;
+    std::optional<qint64> createPlaylist(const PlaylistData &playlist) override;
     bool addToPlaylist(qint64 id, const TrackList &tracks) override;
     bool removeFromPlaylist(qint64 id, int position) override;
     bool movePlaylistTrack(qint64 id, int from, int to) override;

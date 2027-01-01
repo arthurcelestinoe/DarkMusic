@@ -81,6 +81,15 @@ public:
     //! Puts back the order the last sort replaced.
     Q_INVOKABLE void undoSort();
 
+    //! A name for the file of the open playlist: its own, made safe.
+    Q_INVOKABLE QString exportFileName() const;
+    //! Writes the open playlist to a file (a local path, or a content:// URL
+    //! on Android): exported() or exportFailed().
+    Q_INVOKABLE void exportOpen(const QUrl &file);
+    //! Reads a playlist file into a new playlist, named `fallbackName` if the
+    //! file gives no name: imported() or importFailed().
+    Q_INVOKABLE void importFile(const QUrl &file, const QString &fallbackName);
+
 Q_SIGNALS:
     void openNameChanged();
     void openOfflineChanged();
@@ -94,6 +103,12 @@ Q_SIGNALS:
     //! undoSort() can put the previous order back.
     void sorted(const QString &playlist);
     void failed();
+    void exported(const QString &playlist);
+    void exportFailed();
+    //! `skipped` tracks of the file could not be read.
+    void imported(qint64 id, const QString &playlist, int skipped);
+    //! `newer`: made by a newer DarkMusic, rather than not a playlist at all.
+    void importFailed(bool newer);
 
 private:
     void refreshOpen();

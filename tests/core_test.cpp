@@ -5,9 +5,14 @@
 
 #include "core/Lyrics.h"
 #include "core/PlayQueue.h"
+#include "core/PlaylistFile.h"
 
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRandomGenerator>
+#include <QTimeZone>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -45,6 +50,85 @@ class CoreTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void playlistFileRoundTrip()
+    {
+        Track a;
+        a.videoId = u"dQw4w9WgXcQ"_s;
+        a.title = u"Song"_s;
+        a.artists = {u"One"_s, u"Two"_s};
+        a.artistIds = {u"UC1"_s, QString()};
+        a.album = u"Album"_s;
+        a.albumId = u"MPREb_1"_s;
+        a.durationSeconds = 213;
+        a.thumbnail = QUrl(u"https://i.ytimg.com/x.jpg"_s);
+        Track b;
+        b.videoId = u"b"_s;
+        b.title = u"Other"_s;
+        const QDateTime added = QDateTime::fromMSecsSinceEpoch(1'767'225'600'123, QTimeZone::UTC);
+        const PlaylistData playlist{u"Mine"_s, u"For the road"_s, {{a, added}, {b, {}}}};
+
+        const auto read = PlaylistFile::read(PlaylistFile::write(playlist));
+        QVERIFY(read);
+        QCOMPARE(read->skipped, 0);
+        QCOMPARE(read->playlist.name, u"Mine"_s);
+        QCOMPARE(read->playlist.description, u"For the road"_s);
+        QCOMPARE(read->playlist.entries.size(), 2);
+        const Track &back = read->playlist.entries.first().track;
+        QCOMPARE(back.videoId, a.videoId);
+        QCOMPARE(back.title, a.title);
+        QCOMPARE(back.artists, a.artists);
+        QCOMPARE(back.artistIds, a.artistIds);
+        QCOMPARE(back.album, a.album);
+        QCOMPARE(back.albumId, a.albumId);
+        QCOMPARE(back.durationSeconds, 213);
+        QCOMPARE(back.thumbnail, a.thumbnail);
+        QCOMPARE(read->playlist.entries.first().addedAt, added);
+        QVERIFY(!read->playlist.entries.last().addedAt.isValid());
+        QVERIFY(read->playlist.entries.last().track.album.isEmpty());
+    }
+
+    void playlistFileRefusesWhatItCannotTrust()
+    {
+        const auto file = [](const QJsonObject &changes, const QJsonArray &tracks = {}) {
+            QJsonObject json{{u"format"_s, u"darkmusic.playlist"_s}, {u"version"_s, 1}, {u"name"_s, u"N"_s}, {u"tracks"_s, tracks}};
+            for (auto it = changes.begin(); it != changes.end(); ++it) {
+                json.insert(it.key(), it.value());
+            }
+            return QJsonDocument(json).toJson();
+        };
+        QVERIFY(PlaylistFile::read(file({})));
+        QCOMPARE(PlaylistFile::read("not json").error().kind, Error::Kind::Parse);
+        QCOMPARE(PlaylistFile::read("[]").error().kind, Error::Kind::Parse);
+        QCOMPARE(PlaylistFile::read(file({{u"format"_s, u"other"_s}})).error().kind, Error::Kind::Parse);
+        QCOMPARE(PlaylistFile::read(file({{u"version"_s, 0}})).error().kind, Error::Kind::Parse);
+        QCOMPARE(PlaylistFile::read(file({{u"version"_s, 2}})).error().kind, Error::Kind::Unsupported);
+        QCOMPARE(PlaylistFile::read(QByteArray(PlaylistFile::MaxBytes + 1, ' ')).error().kind, Error::Kind::Parse);
+
+        const QJsonArray tracks{
+            QJsonObject{{u"videoId"_s, u"../../etc"_s}, {u"title"_s, u"Bad id"_s}},
+            QJsonObject{{u"videoId"_s, u"ok"_s}},                       // no title
+            u"not an object"_s,
+            QJsonObject{{u"videoId"_s, u"good"_s},
+                        {u"title"_s, u"  Two\nlines\u0007  "_s},
+                        {u"artists"_s, QJsonArray{QJsonObject{{u"name"_s, u"A"_s}, {u"id"_s, u"no spaces allowed"_s}}, u"x"_s}},
+                        {u"thumbnail"_s, u"file:///home/user/secret.png"_s},
+                        {u"duration"_s, -5},
+                        {u"addedAt"_s, u"yesterday"_s}},
+        };
+        const auto read = PlaylistFile::read(file({{u"name"_s, u"\u0000Evil\r\nname"_s}}, tracks));
+        QVERIFY(read);
+        QCOMPARE(read->skipped, 3);
+        QCOMPARE(read->playlist.name, u"Evil name"_s);
+        QCOMPARE(read->playlist.entries.size(), 1);
+        const Track &track = read->playlist.entries.first().track;
+        QCOMPARE(track.title, u"Two lines"_s);
+        QCOMPARE(track.artists, QStringList{u"A"_s});
+        QCOMPARE(track.artistIds, QStringList{QString()});
+        QVERIFY(track.thumbnail.isEmpty());
+        QCOMPARE(track.durationSeconds, 0);
+        QVERIFY(!read->playlist.entries.first().addedAt.isValid());
+    }
+
     void emptyQueue()
     {
         PlayQueue queue;

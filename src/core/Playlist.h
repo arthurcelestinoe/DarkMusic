@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "Track.h"
+
 #include <QDateTime>
 #include <QList>
 #include <QString>
@@ -31,6 +33,20 @@ struct Playlist {
 };
 
 using PlaylistList = QList<Playlist>;
+
+//! A track of a playlist, with when it was put there.
+struct PlaylistEntry {
+    Track track;
+    QDateTime addedAt; //!< invalid if unknown
+};
+
+//! What a playlist holds, apart from the library: to export it, import it or
+//! restore it.
+struct PlaylistData {
+    QString name;
+    QString description;
+    QList<PlaylistEntry> entries;
+};
 
 //! What Library::sortPlaylist() orders a playlist's tracks by.
 enum class PlaylistOrder {
