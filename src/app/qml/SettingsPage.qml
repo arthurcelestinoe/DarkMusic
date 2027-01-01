@@ -12,6 +12,8 @@ Kirigami.ScrollablePage {
     id: page
 
     signal aboutRequested()
+    signal backupRequested()
+    signal restoreRequested()
 
     title: i18n("Settings")
 
@@ -82,6 +84,34 @@ Kirigami.ScrollablePage {
             font: Kirigami.Theme.smallFont
             opacity: 0.7
             text: i18n("Not on mobile data, nor on other networks marked as metered. Songs played lately are still copied, since they are already on the device.")
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Backup")
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Your library:")
+            Controls.Button {
+                text: i18n("Back up…")
+                icon.name: "document-export"
+                onClicked: page.backupRequested()
+            }
+            Controls.Button {
+                text: i18n("Restore…")
+                icon.name: "document-import"
+                onClicked: page.restoreRequested()
+            }
+        }
+        Controls.Label {
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 20
+            wrapMode: Text.WordWrap
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+            text: i18n("Playlists, favorites, history and settings, in one file: to keep it safe, or take it to another device. The songs kept on this device are not in it; offline playlists download them again.")
         }
 
         Kirigami.Separator {

@@ -3,11 +3,10 @@
 
 #include "PlaylistManager.h"
 
+#include "Files.h"
 #include "core/PlaylistFile.h"
 
-#include <QFile>
 #include <QHash>
-#include <QSaveFile>
 #include <QUrl>
 #include <QLoggingCategory>
 
@@ -266,16 +265,6 @@ void PlaylistManager::undoRemoveTrack()
     m_library->movePlaylistTrack(removed.playlistId, last, std::min(removed.position, last));
 }
 
-namespace
-{
-//! What QFile opens: a path, or on Android the content:// URL the system's
-//! file picker gives.
-QString fileOf(const QUrl &url)
-{
-    return url.isLocalFile() ? url.toLocalFile() : url.toString();
-}
-}
-
 QString PlaylistManager::exportFileName() const
 {
     // Safe on every file system: no separators nor characters Windows or
@@ -298,19 +287,7 @@ void PlaylistManager::exportOpen(const QUrl &file)
         return;
     }
     const QByteArray data = PlaylistFile::write({playlist->name, playlist->description, m_library->playlistEntries(m_openId)});
-    const QString path = fileOf(file);
-    bool ok = false;
-    if (file.isLocalFile()) {
-        // All or nothing: an existing file is replaced only once the new one is complete.
-        QSaveFile out(path);
-        ok = out.open(QIODevice::WriteOnly) && out.write(data) == data.size() && out.commit();
-    } else {
-        // The document the picker made for it, new and empty: QSaveFile cannot
-        // rename over a content:// URL.
-        QFile out(path);
-        ok = out.open(QIODevice::WriteOnly | QIODevice::Truncate) && out.write(data) == data.size();
-        out.close();
-    }
+    const bool ok = Files::write(file, data);
     if (!ok) {
         qCWarning(lcPlaylists) << "cannot write" << file;
         Q_EMIT exportFailed();
@@ -321,14 +298,13 @@ void PlaylistManager::exportOpen(const QUrl &file)
 
 void PlaylistManager::importFile(const QUrl &file, const QString &fallbackName)
 {
-    QFile in(fileOf(file));
-    if (!in.open(QIODevice::ReadOnly)) {
+    const auto data = Files::read(file, PlaylistFile::MaxBytes);
+    if (!data) {
         qCWarning(lcPlaylists) << "cannot read" << file;
         Q_EMIT importFailed(false);
         return;
     }
-    // A bit more than allowed, for read() to tell it is too large.
-    const auto read = PlaylistFile::read(in.read(PlaylistFile::MaxBytes + 1));
+    const auto read = PlaylistFile::read(*data);
     if (!read) {
         qCWarning(lcPlaylists) << "cannot import" << file << read.error().message;
         Q_EMIT importFailed(read.error().kind == Error::Kind::Unsupported);

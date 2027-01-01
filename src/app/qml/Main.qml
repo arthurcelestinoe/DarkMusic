@@ -50,23 +50,37 @@ Kirigami.ApplicationWindow {
         pageStack.push(page);
     }
 
-    // Playlist files go through the system's file picker: FilePicker on the
-    // desktop, QtQuick.Dialogs on Android (see FilePicker.h).
-    readonly property string playlistFilter: i18n("DarkMusic playlists (*.json)")
-    function exportOpenPlaylist() {
+    // Files go through the system's picker: FilePicker on the desktop,
+    // QtQuick.Dialogs on Android (see FilePicker.h). `onPicked` gets its URL.
+    function pickFileToSave(title, fileName, filter, onPicked) {
         if (FilePicker.available) {
-            FilePicker.save(i18n("Export playlist"), App.playlists.exportFileName(), playlistFilter,
-                            file => App.playlists.exportOpen(file));
+            FilePicker.save(title, fileName, filter, onPicked);
         } else {
-            androidFileDialogs.item.exportOpen();
+            androidFileDialogs.item.save(title, fileName, filter, onPicked);
         }
     }
-    function importPlaylist() {
+    function pickFileToOpen(title, filter, onPicked) {
         if (FilePicker.available) {
-            FilePicker.open(i18n("Import playlist"), playlistFilter, file => App.playlists.importFile(file, i18n("Imported playlist")));
+            FilePicker.open(title, filter, onPicked);
         } else {
-            androidFileDialogs.item.importFile();
+            androidFileDialogs.item.open(title, filter, onPicked);
         }
+    }
+
+    readonly property string playlistFilter: i18n("DarkMusic playlists (*.json)")
+    function exportOpenPlaylist() {
+        pickFileToSave(i18n("Export playlist"), App.playlists.exportFileName(), playlistFilter, file => App.playlists.exportOpen(file));
+    }
+    function importPlaylist() {
+        pickFileToOpen(i18n("Import playlist"), playlistFilter, file => App.playlists.importFile(file, i18n("Imported playlist")));
+    }
+
+    readonly property string backupFilter: i18n("DarkMusic backups (*.json)")
+    function backUp() {
+        pickFileToSave(i18n("Back up"), App.backup.fileName(), backupFilter, file => App.backup.save(file));
+    }
+    function restoreBackup() {
+        pickFileToOpen(i18n("Restore"), backupFilter, file => App.backup.inspect(file));
     }
 
     // The favourites are a playlist, shown on the same page as the others.
@@ -247,9 +261,66 @@ Kirigami.ApplicationWindow {
     Loader {
         id: androidFileDialogs
         active: !FilePicker.available
-        sourceComponent: PlaylistFileDialogs {
-            filter: root.playlistFilter
+        sourceComponent: AndroidFileDialogs {}
+    }
+
+    Connections {
+        target: App.backup
+        function onSaved() {
+            root.showPassiveNotification(i18n("Backed up"));
         }
+        function onSaveFailed() {
+            root.showPassiveNotification(i18n("The backup could not be saved to that file"));
+        }
+        function onInspected(playlists, favorites, plays, createdAt, skipped) {
+            restoreDialog.summary = [
+                createdAt ? i18n("Made on %1.", createdAt) : "",
+                i18np("%1 playlist", "%1 playlists", playlists) + ", " + i18np("%1 favorite", "%1 favorites", favorites)
+                    + ", " + i18np("%1 play in the history", "%1 plays in the history", plays) + ".",
+                skipped > 0 ? i18np("%1 item could not be read and is left out.", "%1 items could not be read and are left out.", skipped) : "",
+            ].filter(part => part.length > 0).join(" ");
+            restoreDialog.open();
+        }
+        function onInspectFailed(newer) {
+            root.showPassiveNotification(newer
+                ? i18n("This backup was made by a newer DarkMusic: update it to restore the backup")
+                : i18n("This file is not a DarkMusic backup"), "long");
+        }
+        function onRestored() {
+            root.showPassiveNotification(i18n("Restored"));
+        }
+        function onRestoreFailed() {
+            root.showPassiveNotification(i18n("The backup could not be restored. Nothing was changed."), "long");
+        }
+    }
+
+    // Replace or merge, once the user has seen what the backup holds.
+    Kirigami.PromptDialog {
+        id: restoreDialog
+        property string summary
+        title: i18n("Restore backup?")
+        subtitle: summary + "\n\n"
+            + i18n("Merge adds what the backup has and this device has not. Replace puts the backup in place of the playlists, favorites, history and settings on this device: what is not in the backup is lost.")
+        standardButtons: Kirigami.Dialog.Cancel
+        onRejected: App.backup.cancel()
+        customFooterActions: [
+            Kirigami.Action {
+                text: i18n("Merge")
+                icon.name: "document-import"
+                onTriggered: {
+                    restoreDialog.close();
+                    App.backup.restore(true);
+                }
+            },
+            Kirigami.Action {
+                text: i18n("Replace")
+                icon.name: "edit-delete"
+                onTriggered: {
+                    restoreDialog.close();
+                    App.backup.restore(false);
+                }
+            }
+        ]
     }
 
     AddToPlaylistDialog {
@@ -379,6 +450,8 @@ Kirigami.ApplicationWindow {
 
         SettingsPage {
             id: settingsPage
+            onBackupRequested: root.backUp()
+            onRestoreRequested: root.restoreBackup()
             onAboutRequested: {
                 if (root.pageStack.currentItem !== aboutPage) {
                     root.pageStack.push(aboutPage);

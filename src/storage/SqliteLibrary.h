@@ -50,6 +50,9 @@ public:
     TrackList recentlyPlayed(int limit = 100) const override;
     TrackList mostPlayed(int limit = 100) const override;
 
+    LibraryBackup backup() const override;
+    bool restore(const LibraryBackup &backup, RestoreMode mode) override;
+
 private:
     bool upsertTrack(const Track &track);
     bool touchPlaylist(qint64 id);
@@ -60,6 +63,10 @@ private:
     bool run(const QString &sql, const QVariantList &bindings);
     //! Tells the playlist changed: its tracks, and so the list of playlists.
     void announce(qint64 id);
+    //! Without a transaction of their own, for those that hold one.
+    bool insertTrackIfNew(const Track &track);
+    bool insertEntries(qint64 id, const QList<PlaylistEntry> &entries, int position);
+    std::optional<qint64> insertPlaylist(const SavedPlaylist &playlist);
 
     Database *m_database;
     qint64 m_favoritesId = 0;

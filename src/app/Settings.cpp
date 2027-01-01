@@ -62,3 +62,26 @@ void Settings::setLowAudioQuality(bool low)
     m_store->setValue(AudioQualityKey, low ? u"low"_s : u"high"_s);
     Q_EMIT audioQualityChanged();
 }
+
+QMap<QString, QString> Settings::values() const
+{
+    return {
+        {AudioCacheTracksKey, QString::number(m_audioCacheTracks)},
+        {OfflineUnmeteredOnlyKey, m_offlineUnmeteredOnly ? u"1"_s : u"0"_s},
+        {AudioQualityKey, lowAudioQuality() ? u"low"_s : u"high"_s},
+    };
+}
+
+void Settings::apply(const QMap<QString, QString> &values)
+{
+    bool ok = false;
+    if (const int tracks = values.value(AudioCacheTracksKey).toInt(&ok); ok) {
+        setAudioCacheTracks(tracks); // clamps
+    }
+    if (const QString only = values.value(OfflineUnmeteredOnlyKey); only == u"0"_s || only == u"1"_s) {
+        setOfflineUnmeteredOnly(only == u"1"_s);
+    }
+    if (const QString quality = values.value(AudioQualityKey); quality == u"low"_s || quality == u"high"_s) {
+        setLowAudioQuality(quality == u"low"_s);
+    }
+}

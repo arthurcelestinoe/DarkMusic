@@ -5,6 +5,7 @@
 
 #include "core/StreamManifest.h"
 
+#include <QMap>
 #include <QObject>
 #include <QtQmlIntegration>
 
@@ -44,6 +45,12 @@ public:
     void setLowAudioQuality(bool low);
     bool offlineUnmeteredOnly() const { return m_offlineUnmeteredOnly; }
     void setOfflineUnmeteredOnly(bool only);
+
+    //! Every setting, by key as stored: for a backup.
+    QMap<QString, QString> values() const;
+    //! Sets those of `values` it knows, each checked as if the user chose it;
+    //! others are ignored. From a backup, which may come from anywhere.
+    void apply(const QMap<QString, QString> &values);
 
 Q_SIGNALS:
     void audioCacheTracksChanged();

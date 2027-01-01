@@ -38,6 +38,8 @@ add_executable(app_test app_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistManager.cpp
     ${CMAKE_SOURCE_DIR}/src/app/SearchModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/Settings.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/BackupManager.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/Files.cpp
     ${CMAKE_SOURCE_DIR}/src/app/SingleInstance.cpp
     ${CMAKE_SOURCE_DIR}/src/app/TrackListModel.cpp
 )

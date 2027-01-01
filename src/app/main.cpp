@@ -186,6 +186,8 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     FallbackLyricsProvider lyrics(&lrcLib, &provider);
     AppContext context(&provider, &library, &player, &lyrics, &offlineAudio);
     context.setSettings(&userSettings);
+    BackupManager backup(&library, &userSettings);
+    context.setBackup(&backup);
     AppContext::setInstance(&context);
 #ifdef Q_OS_ANDROID
     Platform::AndroidMediaControls mediaControls;

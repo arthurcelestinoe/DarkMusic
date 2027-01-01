@@ -24,14 +24,27 @@ constexpr int MaxText = 1000;
 constexpr int MaxArtists = 50;
 constexpr int MaxDuration = 24 * 60 * 60;
 
-//! Ids of the service: videos, artists (UC...), albums (MPREb_...).
+QString idOf(const QJsonValue &value)
+{
+    const QString id = value.toString();
+    return isId(id) ? id : QString();
+}
+}
+
 bool isId(const QString &id)
 {
+    // Videos, artists (UC...), albums (MPREb_...), playlists (PL..., RDCLAK...).
     static const QRegularExpression pattern(u"\\A[A-Za-z0-9_-]{1,64}\\z"_s);
     return pattern.match(id).hasMatch();
 }
 
-QString textOf(const QJsonValue &value, int max)
+QDateTime dateOf(const QJsonValue &value)
+{
+    const QDateTime date = QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
+    return date.isValid() ? date.toUTC() : QDateTime();
+}
+
+QString cleanText(const QJsonValue &value, int max)
 {
     // One line, without control characters: they could garble where it is shown.
     QString text = value.toString().left(max);
@@ -41,13 +54,6 @@ QString textOf(const QJsonValue &value, int max)
         }
     }
     return text.simplified();
-}
-
-QString idOf(const QJsonValue &value)
-{
-    const QString id = value.toString();
-    return isId(id) ? id : QString();
-}
 }
 
 QJsonObject trackToJson(const Track &track)
@@ -86,13 +92,13 @@ std::optional<Track> trackFromJson(const QJsonObject &json)
     if (track.videoId.isEmpty()) {
         return std::nullopt;
     }
-    track.title = textOf(json.value(u"title"_s), MaxText);
+    track.title = cleanText(json.value(u"title"_s), MaxText);
     if (track.title.isEmpty()) {
         return std::nullopt;
     }
     const QJsonArray artists = json.value(u"artists"_s).toArray();
     for (const QJsonValue &value : artists) {
-        const QString name = textOf(value[u"name"_s], MaxName);
+        const QString name = cleanText(value[u"name"_s], MaxName);
         if (name.isEmpty()) {
             continue;
         }
@@ -103,7 +109,7 @@ std::optional<Track> trackFromJson(const QJsonObject &json)
         }
     }
     const QJsonObject album = json.value(u"album"_s).toObject();
-    track.album = textOf(album.value(u"name"_s), MaxText);
+    track.album = cleanText(album.value(u"name"_s), MaxText);
     track.albumId = idOf(album.value(u"id"_s));
     track.durationSeconds = std::clamp(json.value(u"duration"_s).toInt(), 0, MaxDuration);
     // Shown as an image: only from the web, never a file of this device.
@@ -157,7 +163,7 @@ Result<Read> read(const QByteArray &data)
     }
 
     Read result;
-    result.playlist.name = textOf(json.value(u"name"_s), MaxName);
+    result.playlist.name = cleanText(json.value(u"name"_s), MaxName);
     result.playlist.description = json.value(u"description"_s).toString().left(MaxText).trimmed();
     const QJsonArray tracks = json.value(u"tracks"_s).toArray();
     for (const QJsonValue &value : tracks) {
@@ -170,8 +176,7 @@ Result<Read> read(const QByteArray &data)
             ++result.skipped;
             continue;
         }
-        QDateTime addedAt = QDateTime::fromString(value[u"addedAt"_s].toString(), Qt::ISODateWithMs);
-        result.playlist.entries.append({*track, addedAt.isValid() ? addedAt.toUTC() : QDateTime()});
+        result.playlist.entries.append({*track, dateOf(value[u"addedAt"_s])});
     }
     return result;
 }

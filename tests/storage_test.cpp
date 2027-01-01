@@ -323,6 +323,61 @@ private Q_SLOTS:
         QVERIFY(!library.createPlaylist(PlaylistData{u"  "_s, {}, {}}));
     }
 
+    void restoresBackups()
+    {
+        SqliteLibrary library(m_db.get());
+        const qint64 mine = *library.createPlaylist(u"Mine"_s);
+        QVERIFY(library.addToPlaylist(mine, {track(u"a"_s), track(u"b"_s)}));
+        library.setFavorite(track(u"a"_s), true);
+        library.recordPlay(track(u"a"_s));
+        const LibraryBackup saved = library.backup();
+        QCOMPARE(saved.playlists.size(), 1);
+        QCOMPARE(saved.favorites.size(), 1);
+        QCOMPARE(saved.history.size(), 1);
+
+        // Changes after the backup.
+        QVERIFY(library.createPlaylist(u"Later"_s));
+        library.setFavorite(track(u"c"_s), true);
+        library.recordPlay(track(u"c"_s));
+
+        // Merge: nothing goes, nothing twice.
+        QSignalSpy favoritesChanged(&library, &Library::favoritesChanged);
+        QSignalSpy historyChanged(&library, &Library::historyChanged);
+        QVERIFY(library.restore(saved, RestoreMode::Merge));
+        QCOMPARE(favoritesChanged.count(), 1);
+        QCOMPARE(historyChanged.count(), 1);
+        QCOMPARE(library.playlists().size(), 2); // "Mine" is already here
+        QCOMPARE(library.favorites().size(), 2);
+        QCOMPARE(library.backup().history.size(), 2);
+
+        // A playlist the library does not have, and a favourite: added at the end.
+        LibraryBackup other = saved;
+        other.playlists.first().data.name = u"Mine, elsewhere"_s;
+        other.favorites = {{track(u"d"_s), {}}};
+        QVERIFY(library.restore(other, RestoreMode::Merge));
+        QCOMPARE(library.playlists().size(), 3);
+        QCOMPARE(library.favorites().last().videoId, u"d"_s);
+
+        // Replace: as it was at the backup.
+        QVERIFY(library.restore(saved, RestoreMode::Replace));
+        QCOMPARE(library.playlists().size(), 1);
+        QCOMPARE(library.playlists().first().name, u"Mine"_s);
+        QCOMPARE(library.playlistTracks(library.playlists().first().id).size(), 2);
+        QCOMPARE(library.favorites().size(), 1);
+        QVERIFY(library.isFavorite(u"a"_s));
+        QCOMPARE(library.backup().history.size(), 1);
+        QCOMPARE(library.recentlyPlayed().first().videoId, u"a"_s);
+        QVERIFY(library.playlist(library.favoritesPlaylistId())); // never deleted
+
+        // Keeping offline comes back too.
+        LibraryBackup offline = saved;
+        offline.favoritesOffline = true;
+        offline.playlists.first().offline = true;
+        QVERIFY(library.restore(offline, RestoreMode::Replace));
+        QVERIFY(library.playlist(library.favoritesPlaylistId())->offline);
+        QVERIFY(library.playlists().first().offline);
+    }
+
     void upgradesVersion4Database()
     {
         // Favourites of 0.1 become a playlist: in the same order, with their dates.

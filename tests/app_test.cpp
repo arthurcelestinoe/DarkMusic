@@ -5,6 +5,7 @@
 
 #include "FakeAudio.h"
 #include "app/AppContext.h"
+#include "app/BackupManager.h"
 #include "app/EnglishOnly.h"
 #include "app/MediaControlsBridge.h"
 #include "app/LyricsModel.h"
@@ -260,6 +261,62 @@ private Q_SLOTS:
         QSignalSpy exportFailed(&manager, &PlaylistManager::exportFailed);
         manager.exportOpen(QUrl::fromLocalFile(dir.filePath(u"no/such/dir/x.json"_s)));
         QCOMPARE(exportFailed.count(), 1);
+    }
+
+    void backsUpAndRestores()
+    {
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        Storage::SqliteKeyValueStore store(db->get());
+        Settings settings(&store);
+        BackupManager backup(&library, &settings);
+        library.setFavorite(track(u"a"_s), true);
+        settings.setLowAudioQuality(true);
+        QVERIFY(backup.fileName().startsWith(u"DarkMusic backup "_s));
+
+        QTemporaryDir dir;
+        const QUrl file = QUrl::fromLocalFile(dir.filePath(u"backup.json"_s));
+        QSignalSpy saved(&backup, &BackupManager::saved);
+        backup.save(file);
+        QCOMPARE(saved.count(), 1);
+
+        library.setFavorite(track(u"a"_s), false);
+        library.setFavorite(track(u"b"_s), true);
+        settings.setLowAudioQuality(false);
+
+        // Nothing changes until the user chooses.
+        QSignalSpy inspected(&backup, &BackupManager::inspected);
+        backup.inspect(file);
+        QCOMPARE(inspected.count(), 1);
+        QCOMPARE(inspected.first().at(0).toInt(), 0); // playlists
+        QCOMPARE(inspected.first().at(1).toInt(), 1); // favourites
+        QVERIFY(!inspected.first().at(3).toString().isEmpty());
+        QVERIFY(library.isFavorite(u"b"_s));
+
+        // Merge keeps this device's settings; replace takes the backup's.
+        QSignalSpy restored(&backup, &BackupManager::restored);
+        backup.restore(true);
+        QCOMPARE(restored.count(), 1);
+        QVERIFY(library.isFavorite(u"a"_s) && library.isFavorite(u"b"_s));
+        QVERIFY(!settings.lowAudioQuality());
+        backup.inspect(file);
+        backup.restore(false);
+        QCOMPARE(restored.count(), 2);
+        QVERIFY(library.isFavorite(u"a"_s) && !library.isFavorite(u"b"_s));
+        QVERIFY(settings.lowAudioQuality());
+
+        // Once restored, or cancelled, there is nothing to restore.
+        QSignalSpy restoreFailed(&backup, &BackupManager::restoreFailed);
+        backup.restore(false);
+        backup.inspect(file);
+        backup.cancel();
+        backup.restore(false);
+        QCOMPARE(restoreFailed.count(), 2);
+
+        QSignalSpy inspectFailed(&backup, &BackupManager::inspectFailed);
+        backup.inspect(QUrl::fromLocalFile(dir.filePath(u"missing.json"_s)));
+        QCOMPARE(inspectFailed.count(), 1);
     }
 
     void keepsPlaylistsOffline()

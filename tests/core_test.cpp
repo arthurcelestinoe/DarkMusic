@@ -5,6 +5,7 @@
 
 #include "core/Lyrics.h"
 #include "core/PlayQueue.h"
+#include "core/BackupFile.h"
 #include "core/PlaylistFile.h"
 
 #include <QElapsedTimer>
@@ -85,6 +86,82 @@ private Q_SLOTS:
         QCOMPARE(read->playlist.entries.first().addedAt, added);
         QVERIFY(!read->playlist.entries.last().addedAt.isValid());
         QVERIFY(read->playlist.entries.last().track.album.isEmpty());
+    }
+
+    void backupFileRoundTrip()
+    {
+        const auto song = [](const QString &id) {
+            Track t;
+            t.videoId = id;
+            t.title = u"Title "_s + id;
+            t.artists = {u"A"_s};
+            t.artistIds = {u"UC1"_s};
+            return t;
+        };
+        const QDateTime at = QDateTime::fromMSecsSinceEpoch(1'000'000, QTimeZone::UTC);
+        LibraryBackup backup;
+        backup.favorites = {{song(u"a"_s), at}, {song(u"b"_s), {}}};
+        backup.favoritesOffline = true;
+        SavedPlaylist playlist;
+        playlist.data = {u"Mine"_s, u"D"_s, {{song(u"a"_s), at}, {song(u"c"_s), at}}};
+        playlist.remoteId = u"PL123"_s;
+        playlist.offline = true;
+        playlist.createdAt = at;
+        playlist.updatedAt = at.addSecs(60);
+        backup.playlists = {playlist};
+        backup.history = {{song(u"a"_s), at}, {song(u"d"_s), at.addSecs(1)}};
+        backup.settings = {{u"audio.quality"_s, u"low"_s}};
+
+        const QByteArray file = BackupFile::write(backup, u"0.2.0"_s);
+        // Each song once, however many places it is in.
+        QCOMPARE(QJsonDocument::fromJson(file).object().value(u"tracks"_s).toArray().size(), 4);
+        const auto read = BackupFile::read(file);
+        QVERIFY(read);
+        QCOMPARE(read->skipped, 0);
+        QVERIFY(read->createdAt.isValid());
+        const LibraryBackup &back = read->backup;
+        QCOMPARE(back.favorites.size(), 2);
+        QCOMPARE(back.favorites.first().addedAt, at);
+        QCOMPARE(back.favorites.first().track.artistIds, QStringList{u"UC1"_s});
+        QVERIFY(back.favoritesOffline);
+        QCOMPARE(back.playlists.size(), 1);
+        QCOMPARE(back.playlists.first().data.name, u"Mine"_s);
+        QCOMPARE(back.playlists.first().data.entries.last().track.title, u"Title c"_s);
+        QCOMPARE(back.playlists.first().remoteId, u"PL123"_s);
+        QVERIFY(back.playlists.first().offline);
+        QCOMPARE(back.playlists.first().updatedAt, at.addSecs(60));
+        QCOMPARE(back.history.size(), 2);
+        QCOMPARE(back.history.last().track.videoId, u"d"_s);
+        QCOMPARE(back.settings.value(u"audio.quality"_s), u"low"_s);
+    }
+
+    void backupFileRefusesWhatItCannotTrust()
+    {
+        QCOMPARE(BackupFile::read("{}").error().kind, Error::Kind::Parse);
+        QCOMPARE(BackupFile::read(R"({"format": "darkmusic.playlist", "version": 1})").error().kind, Error::Kind::Parse);
+        QCOMPARE(BackupFile::read(R"({"format": "darkmusic.backup", "version": 2})").error().kind, Error::Kind::Unsupported);
+        const auto read = BackupFile::read(R"({"format": "darkmusic.backup", "version": 1,
+            "tracks": [{"videoId": "a", "title": "A"}, {"videoId": "bad id", "title": "B"}],
+            "favorites": {"entries": [{"videoId": "a"}, {"videoId": "a"}, {"videoId": "missing"}]},
+            "playlists": [{"name": "", "entries": []},
+                          {"name": "One", "remoteId": "PL1", "entries": [{"videoId": "a"}, {"videoId": "bad id"}]},
+                          {"name": "Two", "remoteId": "PL1", "entries": []},
+                          {"name": "Three", "remoteId": "../x"}],
+            "history": [{"videoId": "a", "playedAt": "2026-01-01T00:00:00Z"}, {"videoId": "a"}],
+            "settings": {"audio.quality": "low", "x": 5}})");
+        QVERIFY(read);
+        const LibraryBackup &backup = read->backup;
+        QCOMPARE(backup.favorites.size(), 1); // once, and only songs it has
+        QCOMPARE(backup.playlists.size(), 3);
+        QCOMPARE(backup.playlists.at(0).data.entries.size(), 1);
+        QCOMPARE(backup.playlists.at(0).remoteId, u"PL1"_s);
+        QVERIFY(backup.playlists.at(1).remoteId.isEmpty()); // PL1 again
+        QVERIFY(backup.playlists.at(2).remoteId.isEmpty());
+        QCOMPARE(backup.history.size(), 1); // a play needs a date
+        QCOMPARE(backup.settings.size(), 1);
+        // The bad song, the missing favourite, the nameless playlist, its bad
+        // entry, and the play without a date.
+        QCOMPARE(read->skipped, 5);
     }
 
     void playlistFileRefusesWhatItCannotTrust()

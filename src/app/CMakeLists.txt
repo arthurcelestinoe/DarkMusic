@@ -17,6 +17,8 @@ add_executable(darkmusic
     main.cpp
     AppContext.h
     AppContext.cpp
+    BackupManager.h
+    BackupManager.cpp
     CatalogDetails.h
     CatalogDetails.cpp
     CatalogListModel.h
@@ -27,6 +29,8 @@ add_executable(darkmusic
     EnglishOnly.cpp
     FilePicker.h
     FilePicker.cpp
+    Files.h
+    Files.cpp
     LyricsModel.h
     LyricsModel.cpp
     MediaControlsBridge.h
@@ -63,7 +67,7 @@ qt_add_qml_module(darkmusic
         qml/Main.qml
         qml/SearchPage.qml
         qml/SettingsPage.qml
-        qml/PlaylistFileDialogs.qml
+        qml/AndroidFileDialogs.qml
         qml/NowPlayingPage.qml
         qml/PlayPauseButton.qml
         qml/PlayerBar.qml

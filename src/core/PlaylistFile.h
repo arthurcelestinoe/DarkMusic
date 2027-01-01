@@ -34,6 +34,13 @@ struct Read {
 //! that is not a DarkMusic playlist.
 Result<Read> read(const QByteArray &data);
 
+//! An id of the service (video, artist, album, playlist), safe to keep.
+bool isId(const QString &id);
+//! Text from a file, made one line and cut to `max` characters.
+QString cleanText(const QJsonValue &value, int max);
+//! A date from a file; invalid if it is not one.
+QDateTime dateOf(const QJsonValue &value);
+
 //! A track as the files keep it; shared with the backup of the library.
 QJsonObject trackToJson(const Track &track);
 //! Nothing if the track has no usable id or no title. Other values it cannot

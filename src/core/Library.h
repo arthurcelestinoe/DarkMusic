@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "Backup.h"
 #include "Error.h"
 #include "Playlist.h"
 #include "Track.h"
@@ -85,6 +86,11 @@ public:
     //! Distinct tracks, most plays first; ties go to the most recent.
     virtual TrackList mostPlayed(int limit = 100) const = 0;
     virtual void clearHistory() = 0;
+
+    // --- Backup: everything above, at once. (Settings are not the library's.)
+    virtual LibraryBackup backup() const = 0;
+    //! In one go: if it fails, the library is as it was. Announces every change.
+    virtual bool restore(const LibraryBackup &backup, RestoreMode mode) = 0;
 
 Q_SIGNALS:
     void favoritesChanged();

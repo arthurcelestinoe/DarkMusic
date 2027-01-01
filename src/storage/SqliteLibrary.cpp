@@ -389,51 +389,80 @@ QList<PlaylistEntry> SqliteLibrary::playlistEntries(qint64 id) const
     return entries;
 }
 
-std::optional<qint64> SqliteLibrary::createPlaylist(const PlaylistData &playlist)
+bool SqliteLibrary::insertTrackIfNew(const Track &track)
 {
-    const QString name = playlist.name.trimmed();
+    // A file says less than the service, and may be old: what the library
+    // knows of a track stays.
+    return run(u"INSERT INTO tracks (video_id, title, artists, album, duration, thumbnail, album_id, artist_ids)"
+               " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (video_id) DO NOTHING"_s,
+               {track.videoId,
+                text(track.title),
+                jsonFrom(track.artists),
+                text(track.album),
+                track.durationSeconds,
+                text(track.thumbnail.toString()),
+                text(track.albumId),
+                std::ranges::all_of(track.artistIds, &QString::isEmpty) ? u"[]"_s : jsonFrom(track.artistIds)});
+}
+
+bool SqliteLibrary::insertEntries(qint64 id, const QList<PlaylistEntry> &entries, int position)
+{
+    const qint64 t = now();
+    for (const PlaylistEntry &entry : entries) {
+        if (entry.track.videoId.isEmpty()) {
+            continue;
+        }
+        const qint64 addedAt = entry.addedAt.isValid() ? entry.addedAt.toMSecsSinceEpoch() : t;
+        if (!insertTrackIfNew(entry.track)
+            || !run(u"INSERT INTO playlist_entries (playlist_id, position, video_id, added_at) VALUES (?, ?, ?, ?)"_s,
+                    {id, position++, entry.track.videoId, addedAt})) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::optional<qint64> SqliteLibrary::insertPlaylist(const SavedPlaylist &playlist)
+{
+    const QString name = playlist.data.name.trimmed();
     if (name.isEmpty()) {
         return std::nullopt;
     }
-    // One transaction: a playlist is either all there or not at all.
-    Transaction transaction(m_database->connection());
-    QSqlQuery query(m_database->connection());
-    query.prepare(u"INSERT INTO playlists (name, description, created_at, updated_at) VALUES (?, ?, ?, ?)"_s);
     const qint64 t = now();
-    for (const QVariant &value : QVariantList{name, text(playlist.description), t, t}) {
+    const auto msecs = [t](const QDateTime &date) {
+        return date.isValid() ? date.toMSecsSinceEpoch() : t;
+    };
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"INSERT INTO playlists (name, description, created_at, updated_at, remote_id, offline) VALUES (?, ?, ?, ?, ?, ?)"_s);
+    for (const QVariant &value : QVariantList{name,
+                                              text(playlist.data.description),
+                                              msecs(playlist.createdAt),
+                                              msecs(playlist.updatedAt),
+                                              playlist.remoteId.isEmpty() ? QVariant() : QVariant(playlist.remoteId),
+                                              playlist.offline ? 1 : 0}) {
         query.addBindValue(value);
     }
     if (!exec(query)) {
         return std::nullopt;
     }
     const qint64 id = query.lastInsertId().toLongLong();
-    int position = 0;
-    for (const PlaylistEntry &entry : playlist.entries) {
-        if (entry.track.videoId.isEmpty()) {
-            continue;
-        }
-        const qint64 addedAt = entry.addedAt.isValid() ? entry.addedAt.toMSecsSinceEpoch() : t;
-        // A file says less than the service, and may be old: what the library
-        // knows of a track stays.
-        if (!run(u"INSERT INTO tracks (video_id, title, artists, album, duration, thumbnail, album_id, artist_ids)"
-                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (video_id) DO NOTHING"_s,
-                 {entry.track.videoId,
-                  text(entry.track.title),
-                  jsonFrom(entry.track.artists),
-                  text(entry.track.album),
-                  entry.track.durationSeconds,
-                  text(entry.track.thumbnail.toString()),
-                  text(entry.track.albumId),
-                  std::ranges::all_of(entry.track.artistIds, &QString::isEmpty) ? u"[]"_s : jsonFrom(entry.track.artistIds)})
-            || !run(u"INSERT INTO playlist_entries (playlist_id, position, video_id, added_at) VALUES (?, ?, ?, ?)"_s,
-                    {id, position++, entry.track.videoId, addedAt})) {
-            return std::nullopt;
-        }
-    }
-    if (!transaction.commit()) {
+    if (!insertEntries(id, playlist.data.entries, 0)) {
         return std::nullopt;
     }
-    announce(id);
+    return id;
+}
+
+std::optional<qint64> SqliteLibrary::createPlaylist(const PlaylistData &playlist)
+{
+    // One transaction: a playlist is either all there or not at all.
+    Transaction transaction(m_database->connection());
+    SavedPlaylist saved;
+    saved.data = playlist;
+    const auto id = insertPlaylist(saved);
+    if (!id || !transaction.commit()) {
+        return std::nullopt;
+    }
+    announce(*id);
     return id;
 }
 
@@ -738,6 +767,105 @@ TrackList SqliteLibrary::mostPlayed(int limit) const
     return queryTracks(u"SELECT %1 FROM (SELECT video_id, COUNT(*) AS plays, MAX(played_at) AS last FROM history GROUP BY video_id) h"
                        " JOIN tracks t USING (video_id) ORDER BY h.plays DESC, h.last DESC LIMIT ?"_s.arg(TrackColumns),
                        {limit});
+}
+
+// --- Backup
+
+LibraryBackup SqliteLibrary::backup() const
+{
+    LibraryBackup backup;
+    backup.favorites = playlistEntries(m_favoritesId);
+    if (const auto favorites = playlist(m_favoritesId)) {
+        backup.favoritesOffline = favorites->offline;
+    }
+    for (const Playlist &playlist : playlists()) {
+        SavedPlaylist saved;
+        saved.data = {playlist.name, playlist.description, playlistEntries(playlist.id)};
+        saved.remoteId = playlist.remoteId;
+        saved.offline = playlist.offline;
+        saved.createdAt = playlist.createdAt;
+        saved.updatedAt = playlist.updatedAt;
+        backup.playlists.append(saved);
+    }
+    QSqlQuery query(m_database->connection());
+    query.prepare(u"SELECT %1, h.played_at FROM history h JOIN tracks t USING (video_id) ORDER BY h.id"_s.arg(TrackColumns));
+    if (exec(query)) {
+        while (query.next()) {
+            backup.history.append({trackFrom(query), fromMsecs(query.value(8))});
+        }
+    }
+    return backup;
+}
+
+bool SqliteLibrary::restore(const LibraryBackup &backup, RestoreMode mode)
+{
+    if (m_favoritesId == 0) {
+        return false;
+    }
+    Transaction transaction(m_database->connection());
+    const bool replace = mode == RestoreMode::Replace;
+    if (replace) {
+        // The tracks stay: they cost little, and history or playlists of the
+        // backup may bring them back. Entries go with their playlists.
+        if (!run(u"DELETE FROM playlists WHERE kind = ''"_s, {})
+            || !run(u"DELETE FROM playlist_entries WHERE playlist_id = ?"_s, {m_favoritesId})
+            || !run(u"DELETE FROM history"_s, {})
+            || !run(u"UPDATE playlists SET offline = ? WHERE id = ?"_s, {backup.favoritesOffline ? 1 : 0, m_favoritesId})) {
+            return false;
+        }
+    }
+
+    // Favourites: in merge, those not there yet go after the others.
+    QList<PlaylistEntry> favorites;
+    for (const PlaylistEntry &entry : backup.favorites) {
+        if (replace || !isFavorite(entry.track.videoId)) {
+            favorites.append(entry);
+        }
+    }
+    if (!insertEntries(m_favoritesId, favorites, playlistSize(m_favoritesId))) {
+        return false;
+    }
+
+    // Playlists: in merge, one that is already here is left as it is, the
+    // library's copy of a playlist of the service, or one of the same name
+    // and songs.
+    const PlaylistList existing = replace ? PlaylistList() : playlists();
+    const auto songsOf = [](const QList<PlaylistEntry> &entries) {
+        QStringList ids;
+        for (const PlaylistEntry &entry : entries) {
+            ids.append(entry.track.videoId);
+        }
+        return ids;
+    };
+    for (const SavedPlaylist &playlist : backup.playlists) {
+        const bool known = std::ranges::any_of(existing, [&](const Playlist &p) {
+            if (!playlist.remoteId.isEmpty() && p.remoteId == playlist.remoteId) {
+                return true;
+            }
+            return p.name == playlist.data.name.trimmed() && songsOf(playlistEntries(p.id)) == songsOf(playlist.data.entries);
+        });
+        if (!known && !insertPlaylist(playlist)) {
+            return false;
+        }
+    }
+
+    // History: in merge, plays not there yet, then the oldest let go as usual.
+    for (const Play &play : backup.history) {
+        const qint64 at = play.playedAt.toMSecsSinceEpoch();
+        if (play.track.videoId.isEmpty() || !insertTrackIfNew(play.track)
+            || !run(u"INSERT INTO history (video_id, played_at) SELECT ?, ?"
+                    " WHERE NOT EXISTS (SELECT 1 FROM history WHERE video_id = ? AND played_at = ?)"_s,
+                    {play.track.videoId, at, play.track.videoId, at})) {
+            return false;
+        }
+    }
+    if (!run(u"DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY played_at DESC, id DESC LIMIT ?)"_s, {MaxHistoryPlays})
+        || !touchPlaylist(m_favoritesId) || !transaction.commit()) {
+        return false;
+    }
+    announce(m_favoritesId);
+    Q_EMIT historyChanged();
+    return true;
 }
 
 } // namespace DarkMusic::Storage
