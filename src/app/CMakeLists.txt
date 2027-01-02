@@ -29,6 +29,8 @@ add_executable(darkmusic
     EnglishOnly.cpp
     FilePicker.h
     FilePicker.cpp
+    HomeModel.h
+    HomeModel.cpp
     Files.h
     Files.cpp
     LyricsModel.h
@@ -60,6 +62,7 @@ qt_add_qml_module(darkmusic
         qml/CatalogPlaylistPage.qml
         qml/CatalogShelf.qml
         qml/CollectionPage.qml
+        qml/HomePage.qml
         qml/LibraryPage.qml
         qml/LibraryShelf.qml
         qml/LibraryTile.qml
@@ -104,6 +107,7 @@ if(ANDROID)
     # Kirigami resolves icons from the theme; on Android only the ones bundled
     # here exist. Keep this list in sync with the icon names used in qml/.
     kirigami_package_breeze_icons(ICONS
+        go-home
         search
         starred-symbolic
         non-starred-symbolic

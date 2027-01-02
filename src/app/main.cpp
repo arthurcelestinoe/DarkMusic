@@ -6,6 +6,7 @@
 
 #include "AppContext.h"
 #include "EnglishOnly.h"
+#include "HomeModel.h"
 #include "MediaControlsBridge.h"
 #include "SearchModel.h"
 #include "Settings.h"
@@ -189,6 +190,9 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     context.setSettings(&userSettings);
     BackupManager backup(&library, &userSettings);
     context.setBackup(&backup);
+    HomeFeed homeFeed(&provider, QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/home.json"_s);
+    HomeModel home(&homeFeed, &library);
+    context.setHome(&home);
     AppContext::setInstance(&context);
 #ifdef Q_OS_ANDROID
     Platform::AndroidMediaControls mediaControls;

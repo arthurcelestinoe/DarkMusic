@@ -103,7 +103,76 @@ std::optional<CatalogItem> cardItem(const QJsonObject &card)
                     at(card, u"thumbnailRenderer.musicThumbnailRenderer.thumbnail.thumbnails"));
 }
 
+// A card that plays rather than opens: a song or music video.
+std::optional<Track> cardTrack(const QJsonObject &card)
+{
+    Track track;
+    track.videoId = at(card, u"navigationEndpoint.watchEndpoint.videoId").toString();
+    if (track.videoId.isEmpty()) {
+        return std::nullopt;
+    }
+    track.title = runsText(at(card, u"title.runs"));
+    // "Artist • 1.2M views": the linked runs are the artists and the album.
+    for (const QJsonValue &run : at(card, u"subtitle.runs").toArray()) {
+        const QString browseId = at(run, u"navigationEndpoint.browseEndpoint.browseId").toString();
+        if (browseId.startsWith(u"UC"_s)) {
+            track.artists.append(run[u"text"_s].toString());
+            track.artistIds.append(browseId);
+        } else if (browseId.startsWith(u"MPRE"_s)) {
+            track.album = run[u"text"_s].toString();
+            track.albumId = browseId;
+        }
+    }
+    track.thumbnail = largestThumbnail(at(card, u"thumbnailRenderer.musicThumbnailRenderer.thumbnail.thumbnails"));
+    return track;
+}
+
 } // namespace
+
+Result<HomePage> parseHomePage(const QByteArray &json)
+{
+    const auto doc = parseDocument(json, u"home"_s);
+    if (!doc) {
+        return std::unexpected(doc.error());
+    }
+    // The first page has its shelves in a section list, later ones in a
+    // continuation of it.
+    QJsonObject sections = at(*doc, u"continuationContents.sectionListContinuation").toObject();
+    if (sections.isEmpty()) {
+        sections = findFirst((*doc)[u"contents"_s], u"sectionListRenderer");
+    }
+    HomePage page;
+    page.visitorData = at(*doc, u"responseContext.visitorData").toString();
+    page.continuation = at(sections, u"continuations.0.nextContinuationData.continuation").toString();
+    for (const QJsonValue &section : sections[u"contents"_s].toArray()) {
+        const QJsonObject carousel = section[u"musicCarouselShelfRenderer"_s].toObject();
+        if (carousel.isEmpty()) {
+            continue; // the "tell us what you like" shelf, and others to act on
+        }
+        Shelf shelf;
+        shelf.title = runsText(at(carousel, u"header.musicCarouselShelfBasicHeaderRenderer.title.runs"));
+        for (const QJsonValue &entry : carousel[u"contents"_s].toArray()) {
+            if (const QJsonObject card = entry[u"musicTwoRowItemRenderer"_s].toObject(); !card.isEmpty()) {
+                if (auto item = cardItem(card)) {
+                    shelf.items.append(std::move(*item));
+                } else if (auto track = cardTrack(card)) {
+                    shelf.tracks.append(std::move(*track));
+                }
+            } else if (const QJsonObject row = entry[u"musicResponsiveListItemRenderer"_s].toObject(); !row.isEmpty()) {
+                // Songs, or on the charts page artists ("Top artists").
+                if (auto track = parseListItem(row)) {
+                    shelf.tracks.append(std::move(*track));
+                } else if (auto item = listItem(row)) {
+                    shelf.items.append(std::move(*item));
+                }
+            }
+        }
+        if (!shelf.title.isEmpty() && (!shelf.items.isEmpty() || !shelf.tracks.isEmpty())) {
+            page.shelves.append(std::move(shelf));
+        }
+    }
+    return page;
+}
 
 Result<CatalogItemList> parseCatalogSearch(const QByteArray &json, CatalogItem::Kind kind)
 {

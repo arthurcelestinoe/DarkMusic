@@ -25,7 +25,7 @@
 set -euo pipefail
 
 IMAGE=localhost/darkmusic-dev:latest
-ANDROID_IMAGE=invent-registry.kde.org/sysadmin/ci-images/android-qt611:latest
+ANDROID_IMAGE=invent-registry.kde.org/sysadmin/ci-images/android-qt612:latest
 CRAFT_VOLUME=darkmusic-craft
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

@@ -34,6 +34,18 @@ struct PlaylistPage {
 };
 Result<PlaylistPage> parsePlaylistPage(const QByteArray &json);
 
+//! One page of the home page: the first, from /browse with "FEmusic_home", or a
+//! later one, from /browse with the previous page's continuation. The charts
+//! page ("FEmusic_charts") comes in the same form.
+struct HomePage {
+    QList<Shelf> shelves; //!< those with something we can show
+    //! Token for the next page; empty on the last one.
+    QString continuation;
+    //! The session the page belongs to: later pages need it.
+    QString visitorData;
+};
+Result<HomePage> parseHomePage(const QByteArray &json);
+
 //! The browse id of the "Lyrics" tab of a /next response; empty when the song
 //! has none (the tab is there, but unselectable).
 QString parseLyricsBrowseId(const QByteArray &json);

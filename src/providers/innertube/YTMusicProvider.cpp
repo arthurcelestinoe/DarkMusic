@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QPromise>
+#include <QUrlQuery>
 
 #include <algorithm>
 
@@ -34,6 +35,9 @@ constexpr auto CommunityPlaylistsFilter = "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU=";
 constexpr qsizetype FeaturedPlaylistsFirst = 3;
 // Enough for any artist's songs (a few hundred); bounds a list that never ends.
 constexpr int MaxPlaylistPages = 20;
+// The home page comes in a few pages of two or three shelves (about ten in
+// all); this bounds one that never ends.
+constexpr int MaxHomePages = 6;
 constexpr auto UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 }
 
@@ -56,21 +60,34 @@ QJsonObject YTMusicProvider::context() const
                         }}};
 }
 
-QNetworkRequest YTMusicProvider::request(QStringView endpoint) const
+QNetworkRequest YTMusicProvider::request(QStringView endpoint, const QString &continuation, const QString &visitorData) const
 {
-    QNetworkRequest request(QUrl(u"https://music.youtube.com/youtubei/v1/"_s + endpoint + u"?prettyPrint=false"_s));
+    QUrl url(u"https://music.youtube.com/youtubei/v1/"_s + endpoint);
+    QUrlQuery query{{u"prettyPrint"_s, u"false"_s}};
+    if (!continuation.isEmpty()) {
+        // The home page takes its continuations here, not in the body.
+        query.addQueryItem(u"ctoken"_s, continuation);
+        query.addQueryItem(u"continuation"_s, continuation);
+        query.addQueryItem(u"type"_s, u"next"_s);
+    }
+    url.setQuery(query);
+    QNetworkRequest request(url);
     request.setTransferTimeout(15000);
     request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setHeader(QNetworkRequest::UserAgentHeader, QString::fromLatin1(UserAgent));
     request.setRawHeader("Origin", "https://music.youtube.com");
     request.setRawHeader("Cookie", "CONSENT=YES+1");
+    if (!visitorData.isEmpty()) {
+        // Without the session of the first page, the next ones come back empty.
+        request.setRawHeader("X-Goog-Visitor-Id", visitorData.toLatin1());
+    }
     return request;
 }
 
-QFuture<Result<QByteArray>> YTMusicProvider::post(QStringView endpoint, QJsonObject body)
+QFuture<Result<QByteArray>> YTMusicProvider::post(QStringView endpoint, QJsonObject body, const QString &continuation, const QString &visitorData)
 {
     body.insert(u"context"_s, context());
-    return collect(m_network->post(request(endpoint), QJsonDocument(body).toJson(QJsonDocument::Compact)))
+    return collect(m_network->post(request(endpoint, continuation, visitorData), QJsonDocument(body).toJson(QJsonDocument::Compact)))
         .then(this, [endpoint = endpoint.toString()](const HttpResponse &response) -> Result<QByteArray> {
             if (!response.ok()) {
                 return fail(Error::Kind::Network, u"%1 HTTP %2 %3"_s.arg(endpoint).arg(response.status).arg(response.errorString));
@@ -238,6 +255,107 @@ void YTMusicProvider::fetchPlaylistPage(QJsonObject body, std::shared_ptr<Playli
             fetch->playlist.complete = false; // fine to show, not to save
         }
         fetch->promise.addResult(Result<CatalogPlaylist>(std::move(fetch->playlist)));
+        fetch->promise.finish();
+    });
+}
+
+struct YTMusicProvider::HomeFetch {
+    QPromise<Result<QList<Shelf>>> promise;
+    QList<Shelf> shelves;
+    QString continuation;
+    QString visitorData;
+    int pages = 0;
+};
+
+QFuture<Result<QList<Shelf>>> YTMusicProvider::home()
+{
+    // Both under way at once. The charts first: the home page alone opens with
+    // shelves of the season ("Barbecue music"), its charts far below.
+    QFuture<Result<QList<Shelf>>> charts = this->charts();
+    return homePages()
+        .then(this,
+              [this, charts](const Result<QList<Shelf>> &home) mutable {
+                  return charts.then(this, [home](const Result<QList<Shelf>> &charts) -> Result<QList<Shelf>> {
+                      if (!charts || charts->isEmpty()) {
+                          return home;
+                      }
+                      QList<Shelf> shelves = *charts;
+                      shelves.append(home.value_or(QList<Shelf>{}));
+                      return shelves;
+                  });
+              })
+        .unwrap();
+}
+
+QFuture<Result<QList<Shelf>>> YTMusicProvider::charts()
+{
+    return post(u"browse", {{u"browseId"_s, u"FEmusic_charts"_s}})
+        .then(this,
+              [this](const Result<QByteArray> &body) -> QFuture<Result<QList<Shelf>>> {
+                  const auto page = body.and_then(parseHomePage);
+                  if (!page) {
+                      return QtFuture::makeReadyValueFuture(Result<QList<Shelf>>(std::unexpected(page.error())));
+                  }
+                  // "Trending 20 Brazil": the songs of the moment, in the country the
+                  // service guesses from the address. Its songs lead the page.
+                  QString id;
+                  QString title;
+                  for (const Shelf &shelf : page->shelves) {
+                      for (const CatalogItem &item : shelf.items) {
+                          if (id.isEmpty() && item.kind == CatalogItem::Kind::Playlist && item.title.contains(u"Trending"_s, Qt::CaseInsensitive)) {
+                              id = item.id;
+                              title = item.title;
+                          }
+                      }
+                  }
+                  if (id.isEmpty()) {
+                      return QtFuture::makeReadyValueFuture(Result<QList<Shelf>>(page->shelves));
+                  }
+                  return playlist(id).then(this, [shelves = page->shelves, title](const Result<CatalogPlaylist> &trending) mutable -> Result<QList<Shelf>> {
+                      if (trending && !trending->tracks.isEmpty()) {
+                          shelves.prepend(Shelf{title, {}, trending->tracks});
+                      }
+                      return shelves;
+                  });
+              })
+        .unwrap();
+}
+
+QFuture<Result<QList<Shelf>>> YTMusicProvider::homePages()
+{
+    auto fetch = std::make_shared<HomeFetch>();
+    fetch->promise.start();
+    QFuture<Result<QList<Shelf>>> future = fetch->promise.future();
+    fetchHomePage(std::move(fetch));
+    return future;
+}
+
+void YTMusicProvider::fetchHomePage(std::shared_ptr<HomeFetch> fetch)
+{
+    const bool first = fetch->pages == 0;
+    const QJsonObject body = first ? QJsonObject{{u"browseId"_s, u"FEmusic_home"_s}} : QJsonObject{};
+    post(u"browse", body, fetch->continuation, fetch->visitorData).then(this, [this, fetch, first](const Result<QByteArray> &response) {
+        const auto page = response.and_then(parseHomePage);
+        // Unlike a playlist, part of the home page is as good as a shorter one:
+        // only the first page must come.
+        if (page) {
+            fetch->shelves.append(page->shelves);
+            if (first) {
+                fetch->visitorData = page->visitorData;
+            }
+            fetch->continuation = page->continuation;
+            if (!fetch->continuation.isEmpty() && ++fetch->pages < MaxHomePages) {
+                fetchHomePage(fetch);
+                return;
+            }
+        }
+        if (first && !page) {
+            fetch->promise.addResult(Result<QList<Shelf>>(std::unexpected(page.error())));
+        } else if (fetch->shelves.isEmpty()) {
+            fetch->promise.addResult(Result<QList<Shelf>>(fail(Error::Kind::Parse, u"no shelf of the home page could be read"_s)));
+        } else {
+            fetch->promise.addResult(Result<QList<Shelf>>(std::move(fetch->shelves)));
+        }
         fetch->promise.finish();
     });
 }

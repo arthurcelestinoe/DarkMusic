@@ -27,6 +27,8 @@ add_library(darkmusic_core STATIC
     Backup.h
     BackupFile.h
     BackupFile.cpp
+    HomeFeed.h
+    HomeFeed.cpp
     PlayQueue.h
     PlayQueue.cpp
 )

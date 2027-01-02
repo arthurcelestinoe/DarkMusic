@@ -70,7 +70,7 @@ The KDE Android CI image has adb. With the phone on USB:
 
 ```sh
 podman run --rm --userns=keep-id --security-opt label=disable --device /dev/bus/usb \
-  -v "$PWD:$PWD" -w "$PWD" invent-registry.kde.org/sysadmin/ci-images/android-qt611:latest \
+  -v "$PWD:$PWD" -w "$PWD" invent-registry.kde.org/sysadmin/ci-images/android-qt612:latest \
   bash -c 'adb install -r build-android/darkmusic-arm64-debug.apk'
 ```
 
@@ -135,7 +135,7 @@ the same scripts.
   whose license does not allow redistributing it.
   ```sh
   podman login ghcr.io -u arthurcelestinoe   # a token with write:packages
-  for img in craft-appimage-alma9 android-qt611; do
+  for img in craft-appimage-alma9 android-qt612; do
       podman pull "invent-registry.kde.org/sysadmin/ci-images/$img:latest"
       podman push "invent-registry.kde.org/sysadmin/ci-images/$img:latest" "docker://ghcr.io/arthurcelestinoe/$img:latest"
   done
@@ -271,6 +271,15 @@ one of them, and do not start one unasked.
 
 - **Stale Craft builds:** Craft calls an installed package "up to date" and
   skips compile and install. `build-apk.sh` passes `-i` for that reason.
+- **Craft moves Qt on its own:** its blueprints update themselves, and when
+  they name a newer Qt than the `darkmusic-craft` volume has, packaging fails
+  with "image directory .../qtbase/image-MinSizeRel-<version> does not exist".
+  In `./dev.sh android-shell`: `craft --upgrade` (it stops at darkmusic, which
+  is fine), then `craft -i` every `kde/...` package from
+  `craft --print-installed`. Those use Qt's private API and must be rebuilt for
+  the new Qt; KDE's cache has them. Move `ANDROID_IMAGE` in `dev.sh` to KDE's
+  image for that Qt (`android-qtXYZ`), and test playback and touch on the
+  phone. Qt 6.12.1 made a touch reach a right-button `TapHandler`.
 - **Kirigami colors:** Kirigami reads colors through `KColorScheme`, not
   `QPalette`, and `KColorSchemeManager` resets the scheme on color-scheme
   changes. `SystemTheme` re-applies its own scheme queued after it.

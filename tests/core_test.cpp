@@ -3,12 +3,17 @@
 
 // Backend-independent logic.
 
+#include "core/HomeFeed.h"
 #include "core/Lyrics.h"
+#include "core/MusicProvider.h"
 #include "core/PlayQueue.h"
 #include "core/BackupFile.h"
 #include "core/PlaylistFile.h"
 
 #include <QElapsedTimer>
+#include <QFile>
+#include <QPromise>
+#include <QTemporaryDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -44,6 +49,54 @@ QString playOrder(PlayQueue &queue)
     } while (queue.next());
     return result;
 }
+
+//! Only the home page, answered when told to.
+class FakeHome : public MusicProvider
+{
+public:
+    QList<std::shared_ptr<QPromise<Result<QList<Shelf>>>>> asked;
+
+    QFuture<Result<QList<Shelf>>> home() override
+    {
+        auto promise = std::make_shared<QPromise<Result<QList<Shelf>>>>();
+        promise->start();
+        asked.append(promise);
+        return promise->future();
+    }
+    void answer(int i, Result<QList<Shelf>> home)
+    {
+        asked[i]->addResult(std::move(home));
+        asked[i]->finish();
+    }
+
+    QFuture<Result<TrackList>> searchSongs(const QString &) override { return offline<TrackList>(); }
+    QFuture<Result<CatalogItemList>> searchCatalog(const QString &, CatalogItem::Kind) override { return offline<CatalogItemList>(); }
+    QFuture<Result<Album>> album(const QString &) override { return offline<Album>(); }
+    QFuture<Result<Artist>> artist(const QString &) override { return offline<Artist>(); }
+    QFuture<Result<CatalogPlaylist>> playlist(const QString &) override { return offline<CatalogPlaylist>(); }
+    QFuture<Result<Track>> track(const QString &) override { return offline<Track>(); }
+
+private:
+    template<typename T>
+    static QFuture<Result<T>> offline()
+    {
+        return QtFuture::makeReadyValueFuture(Result<T>(fail(Error::Kind::Network, u"offline"_s)));
+    }
+};
+
+QList<Shelf> homeShelves(const QString &title)
+{
+    Track song;
+    song.videoId = u"dQw4w9WgXcQ"_s;
+    song.title = u"Song"_s;
+    song.artists = {u"Artist"_s};
+    CatalogItem album{.kind = CatalogItem::Kind::Album,
+                      .id = u"MPREb_1"_s,
+                      .title = u"Album"_s,
+                      .subtitle = u"Album · Artist"_s,
+                      .thumbnail = QUrl(u"https://example.com/a.jpg"_s)};
+    return {Shelf{title, {album}, {}}, Shelf{u"Songs"_s, {}, {song}}};
+}
 }
 
 class CoreTest : public QObject
@@ -51,6 +104,84 @@ class CoreTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void homeFeedKeepsACopy()
+    {
+        QTemporaryDir dir;
+        const QString cache = dir.filePath(u"home/home.json"_s);
+        FakeHome provider;
+        {
+            HomeFeed feed(&provider, cache);
+            QSignalSpy changed(&feed, &HomeFeed::changed);
+            feed.load(); // nothing saved: fetched
+            QCOMPARE(provider.asked.size(), 1);
+            QVERIFY(feed.loading());
+            provider.answer(0, homeShelves(u"New releases"_s));
+            QTRY_VERIFY(!feed.loading());
+            QCOMPARE(feed.shelves().size(), 2);
+            QCOMPARE(feed.shelves().first().items.first().id, u"MPREb_1"_s);
+            QVERIFY(feed.fetchedAt().isValid());
+            QVERIFY(feed.errorString().isEmpty());
+            QVERIFY(QFile::exists(cache));
+        }
+
+        // Next time: the copy at once, and no fetch while it is recent.
+        {
+            HomeFeed feed(&provider, cache);
+            feed.load();
+            QCOMPARE(provider.asked.size(), 1);
+            QCOMPARE(feed.shelves().size(), 2);
+            QCOMPARE(feed.shelves().last().tracks.first().title, u"Song"_s);
+            QCOMPARE(feed.shelves().first().items.first().thumbnail, QUrl(u"https://example.com/a.jpg"_s));
+
+            // Asked for: fetched; failing, the copy stays.
+            feed.refresh();
+            provider.answer(1, fail(Error::Kind::Network, u"offline"_s));
+            QTRY_VERIFY(!feed.loading());
+            QCOMPARE(feed.shelves().size(), 2);
+            QCOMPARE(feed.errorString(), u"offline"_s);
+            // A new one replaces it; an answer overtaken comes to nothing.
+            feed.refresh();
+            feed.refresh();
+            provider.answer(3, homeShelves(u"Newer"_s));
+            provider.answer(2, homeShelves(u"Older"_s));
+            QTRY_COMPARE(feed.shelves().first().title, u"Newer"_s);
+            QVERIFY(feed.errorString().isEmpty());
+        }
+
+        // An old copy: shown, and fetched again.
+        HomeFeed::Saved old{homeShelves(u"Old"_s), QDateTime::currentDateTimeUtc().addSecs(-HomeFeed::MaxAgeSeconds - 60)};
+        {
+            QFile file(cache);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(HomeFeed::toJson(old));
+        }
+        HomeFeed feed(&provider, cache);
+        feed.load();
+        QCOMPARE(feed.shelves().first().title, u"Old"_s);
+        QCOMPARE(provider.asked.size(), 5);
+        QVERIFY(feed.loading());
+    }
+
+    void homeFeedFileIsChecked()
+    {
+        QVERIFY(!HomeFeed::fromJson("{}"));
+        QVERIFY(!HomeFeed::fromJson(R"({"format": "darkmusic.home", "version": 2})"));
+        QJsonObject doc = QJsonDocument::fromJson(HomeFeed::toJson({homeShelves(u"A"_s), QDateTime::currentDateTimeUtc()})).object();
+        QJsonArray shelves = doc[u"shelves"_s].toArray();
+        QJsonObject shelf = shelves.at(0).toObject();
+        shelf[u"items"_s] = QJsonArray{
+            QJsonObject{{u"kind"_s, u"album"_s}, {u"id"_s, u"../x"_s}, {u"title"_s, u"Bad id"_s}},
+            QJsonObject{{u"kind"_s, u"video"_s}, {u"id"_s, u"abc"_s}, {u"title"_s, u"Unknown kind"_s}},
+            QJsonObject{{u"kind"_s, u"playlist"_s}, {u"id"_s, u"VLx"_s}, {u"title"_s, u"Fine"_s}, {u"thumbnail"_s, u"file:///etc/passwd"_s}},
+        };
+        shelves[0] = shelf;
+        doc[u"shelves"_s] = shelves;
+        const auto read = HomeFeed::fromJson(QJsonDocument(doc).toJson());
+        QVERIFY(read);
+        QCOMPARE(read->shelves.first().items.size(), 1);
+        QVERIFY(read->shelves.first().items.first().thumbnail.isEmpty());
+    }
+
     void playlistFileRoundTrip()
     {
         Track a;

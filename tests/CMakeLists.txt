@@ -33,6 +33,7 @@ add_executable(app_test app_test.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CatalogListModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/CatalogSearchModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/EnglishOnly.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/HomeModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/LyricsModel.cpp
     ${CMAKE_SOURCE_DIR}/src/app/MediaControlsBridge.cpp
     ${CMAKE_SOURCE_DIR}/src/app/PlaylistListModel.cpp

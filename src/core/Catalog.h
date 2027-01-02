@@ -27,10 +27,13 @@ struct CatalogItem {
 
 using CatalogItemList = QList<CatalogItem>;
 
-//! A titled group of items on an artist page ("Albums", "Singles & EPs"...).
+//! A titled group on an artist page ("Albums", "Singles & EPs"...) or on the
+//! home page ("New releases", "Trending songs for you"...): albums, artists
+//! and playlists, or songs, or both.
 struct Shelf {
     QString title;
     CatalogItemList items;
+    TrackList tracks;
 };
 
 struct Album {

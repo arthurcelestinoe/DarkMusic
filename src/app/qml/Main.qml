@@ -205,7 +205,7 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    Component.onCompleted: showPage(searchPage)
+    Component.onCompleted: showPage(homePage)
 
     Connections {
         target: App
@@ -390,6 +390,12 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    //! All the songs of a shelf of the home page.
+    Component {
+        id: homeSongsPageComponent
+        TrackListPage {}
+    }
+
     globalDrawer: Kirigami.GlobalDrawer {
         isMenu: false
         modal: !root.wideScreen
@@ -400,6 +406,11 @@ Kirigami.ApplicationWindow {
         handleVisible: !root.nowPlayingVisible && modal
 
         actions: [
+            Kirigami.Action {
+                text: i18n("Home")
+                icon.name: "go-home"
+                onTriggered: root.showPage(homePage)
+            },
             Kirigami.Action {
                 text: i18n("Search")
                 icon.name: "search"
@@ -462,6 +473,16 @@ Kirigami.ApplicationWindow {
         Kirigami.AboutPage {
             id: aboutPage
             aboutData: App.aboutData
+        }
+
+        HomePage {
+            id: homePage
+            onOpenRequested: (kind, itemId, title) => root.openCatalog(kind, itemId, title)
+            onSongsRequested: (tracks, title) => root.pageStack.push(homeSongsPageComponent, {tracks: tracks, title: App.plain(title)})
+            onPlaylistRequested: id => root.openLibraryPlaylist(id)
+            onPlaylistsRequested: root.openFromLibrary(playlistsPage)
+            onRecentRequested: root.openFromLibrary(historyPage)
+            onMostPlayedRequested: root.openFromLibrary(mostPlayedPage)
         }
 
         SearchPage {

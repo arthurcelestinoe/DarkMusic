@@ -6,6 +6,8 @@
 #include "FakeAudio.h"
 #include "app/AppContext.h"
 #include "app/BackupManager.h"
+#include "app/HomeModel.h"
+#include "app/CatalogListModel.h"
 #include "app/EnglishOnly.h"
 #include "app/MediaControlsBridge.h"
 #include "app/LyricsModel.h"
@@ -82,6 +84,10 @@ public:
     {
         return QtFuture::makeReadyValueFuture(Result<Track>(fail(Error::Kind::Network, u"offline"_s)));
     }
+    QFuture<Result<QList<Shelf>>> home() override
+    {
+        return QtFuture::makeReadyValueFuture(Result<QList<Shelf>>(fail(Error::Kind::Network, u"offline"_s)));
+    }
 };
 
 //! Answers catalogue requests when told to, in any order.
@@ -127,7 +133,7 @@ public:
         artist.topSongs = {::track(u"t"_s)};
         CatalogItem item;
         item.id = u"MPREb_1"_s;
-        artist.shelves = {Shelf{u"Albums"_s, {item}}};
+        artist.shelves = {Shelf{u"Albums"_s, {item}, {}}};
         return QtFuture::makeReadyValueFuture(Result<Artist>(artist));
     }
     std::optional<TrackList> playlistTracks; //!< instead of the usual two
@@ -261,6 +267,48 @@ private Q_SLOTS:
         QSignalSpy exportFailed(&manager, &PlaylistManager::exportFailed);
         manager.exportOpen(QUrl::fromLocalFile(dir.filePath(u"no/such/dir/x.json"_s)));
         QCOMPARE(exportFailed.count(), 1);
+    }
+
+    void homeShelvesForQml()
+    {
+        struct HomeProvider : NoProvider {
+            int asked = 0;
+            QFuture<Result<QList<Shelf>>> home() override
+            {
+                ++asked;
+                CatalogItem album;
+                album.id = u"MPREb_1"_s;
+                album.title = u"Album"_s;
+                return QtFuture::makeReadyValueFuture(
+                    Result<QList<Shelf>>(QList<Shelf>{Shelf{u"New releases"_s, {album}, {}}, Shelf{u"Songs"_s, {}, {::track(u"a"_s), ::track(u"b"_s)}}}));
+            }
+        };
+        auto db = Storage::Database::open(u":memory:"_s);
+        QVERIFY(db.has_value());
+        Storage::SqliteLibrary library(db->get());
+        QTemporaryDir dir;
+        HomeProvider provider;
+        HomeFeed feed(&provider, dir.filePath(u"home.json"_s));
+        HomeModel home(&feed, &library);
+        QVERIFY(home.shelves().isEmpty());
+        QVERIFY(home.fetchedAt().isEmpty());
+
+        home.load();
+        QTRY_COMPARE(home.shelves().size(), 2);
+        QVERIFY(!home.busy());
+        QVERIFY(!home.fetchedAt().isEmpty());
+        const QVariantMap albums = home.shelves().first().toMap();
+        QCOMPARE(albums.value(u"title"_s).toString(), u"New releases"_s);
+        QCOMPARE(qobject_cast<CatalogListModel *>(albums.value(u"items"_s).value<QObject *>())->rowCount(), 1);
+        QCOMPARE(qobject_cast<TrackListModel *>(albums.value(u"tracks"_s).value<QObject *>())->rowCount(), 0);
+        const QVariantMap songs = home.shelves().last().toMap();
+        QCOMPARE(qobject_cast<TrackListModel *>(songs.value(u"tracks"_s).value<QObject *>())->rowCount(), 2);
+
+        // Recent: not fetched again on the next visit, and the models stay.
+        QObject *items = albums.value(u"items"_s).value<QObject *>();
+        home.load();
+        QCOMPARE(provider.asked, 1);
+        QCOMPARE(home.shelves().first().toMap().value(u"items"_s).value<QObject *>(), items);
     }
 
     void backsUpAndRestores()

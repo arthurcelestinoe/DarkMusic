@@ -38,7 +38,7 @@ permissions:
 env:
   DARKMUSIC_KDE_MIRRORS: 1
   APPIMAGE_IMAGE: ghcr.io/arthurcelestinoe/craft-appimage-alma9:latest
-  ANDROID_IMAGE: ghcr.io/arthurcelestinoe/android-qt611:latest
+  ANDROID_IMAGE: ghcr.io/arthurcelestinoe/android-qt612:latest
 
 concurrency:
   group: release-${{ github.ref }}

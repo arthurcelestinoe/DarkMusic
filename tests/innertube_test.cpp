@@ -58,6 +58,10 @@ public:
     bool headerlessPlaylist = false; //!< a first page in a format we do not know
     bool endlessPlaylist = false; //!< every page has a next one
     bool failFeaturedSearch = false;
+    int homeRequests = 0;
+    bool failCharts = false;
+    int homeContinuations = 2; //!< pages after the first, the last without a next
+    bool failHomeContinuation = false;
     //! Featured playlists sent this many times over, under distinct ids.
     int featuredCopies = 1;
 
@@ -126,6 +130,32 @@ private:
                     json = QJsonDocument(QJsonObject{{u"contents"_s, rows}}).toJson();
                 }
                 reply(socket, "200 OK", json);
+            }
+        } else if (target.startsWith("/youtubei/v1/browse") && body.contains("FEmusic_charts")) {
+            reply(socket, failCharts ? "500 Internal Server Error" : "200 OK", failCharts ? QByteArray() : fixture("browse_charts.json"));
+        } else if (target.startsWith("/youtubei/v1/browse") && (target.contains("ctoken=") || body.contains("FEmusic_home"))) {
+            ++homeRequests;
+            if (!target.contains("ctoken=")) {
+                reply(socket, "200 OK", fixture("browse_home.json"));
+                return;
+            }
+            // Later pages belong to the first one's session; without it they
+            // come back empty, as on the service.
+            const QString visitor = QJsonDocument::fromJson(fixture("browse_home.json"))[u"responseContext"_s][u"visitorData"_s].toString();
+            if (failHomeContinuation) {
+                reply(socket, "500 Internal Server Error", {});
+            } else if (!head.contains(QByteArray("X-Goog-Visitor-Id: " + visitor.toLatin1()))) {
+                reply(socket, "200 OK", "{}");
+            } else {
+                QJsonObject page = QJsonDocument::fromJson(fixture("browse_home_continuation.json")).object();
+                if (homeRequests > homeContinuations) {
+                    QJsonObject contents = page[u"continuationContents"_s].toObject();
+                    QJsonObject sections = contents[u"sectionListContinuation"_s].toObject();
+                    sections.remove(u"continuations"_s);
+                    contents[u"sectionListContinuation"_s] = sections;
+                    page[u"continuationContents"_s] = contents;
+                }
+                reply(socket, "200 OK", QJsonDocument(page).toJson());
             }
         } else if (target.startsWith("/youtubei/v1/browse")) {
             ++browseRequests;
@@ -203,7 +233,9 @@ protected:
     {
         QNetworkRequest request(original);
         if (request.url().host() == u"www.youtube.com"_s || request.url().host() == u"music.youtube.com"_s) {
-            request.setUrl(m_fake->url(request.url().path()));
+            QUrl url = m_fake->url(request.url().path());
+            url.setQuery(request.url().query());
+            request.setUrl(url);
         }
         return QNetworkAccessManager::createRequest(op, request, data);
     }
@@ -578,6 +610,86 @@ private Q_SLOTS:
         QCOMPARE(playlist->id, u"VLx"_s);
         QCOMPARE(playlist->title, u"Top songs"_s); // from the first page only
         QCOMPARE(playlist->tracks.size(), 5); // 3 on the first page, 2 on the last
+    }
+
+    void homeFollowsContinuations()
+    {
+        FakeYouTube fake;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.home();
+        QTRY_VERIFY(future.isFinished());
+        const auto home = future.result();
+        QVERIFY2(home, home ? "" : qPrintable(home.error().message));
+        QCOMPARE(fake.homeRequests, 3);
+        // The charts first: the songs of the trending one, then its shelves.
+        const Shelf &trending = home->at(0);
+        QCOMPARE(trending.title, u"Trending 20 Brazil"_s);
+        QVERIFY(trending.items.isEmpty());
+        QCOMPARE(trending.tracks.size(), 5); // the fake's playlist, over two pages
+        QCOMPARE(home->at(1).title, u"Video charts"_s);
+        QCOMPARE(home->at(1).items.size(), 3);
+        QCOMPARE(home->at(2).title, u"Top artists"_s);
+        QCOMPARE(home->at(2).items.first().kind, CatalogItem::Kind::Artist);
+        QVERIFY(home->at(2).items.first().id.startsWith(u"UC"_s));
+        // Podcasts are left out: nothing we can open.
+        QCOMPARE(home->size(), 3 + 8); // then two home shelves on the first page, three on each other
+        const Shelf &first = home->at(3);
+        QCOMPARE(first.title, u"Happy New Year! 🎉"_s);
+        QCOMPARE(first.items.size(), 2);
+        QCOMPARE(first.items.first().kind, CatalogItem::Kind::Playlist);
+        QVERIFY(first.items.first().id.startsWith(u"VL"_s));
+        QVERIFY(first.tracks.isEmpty());
+        const Shelf &songs = home->at(5);
+        QCOMPARE(songs.title, u"Song mixes"_s);
+        QVERIFY(songs.items.isEmpty());
+        QCOMPARE(songs.tracks.size(), 2);
+        QCOMPARE(songs.tracks.first().videoId, u"JseJETvMtHY"_s);
+        QCOMPARE(songs.tracks.first().artists, QStringList{u"Bad Bunny"_s}); // not "1.1B plays"
+        QVERIFY(!songs.tracks.first().thumbnail.isEmpty());
+        const Shelf &albums = home->at(7);
+        QCOMPARE(albums.title, u"New releases"_s);
+        QCOMPARE(albums.items.first().kind, CatalogItem::Kind::Album);
+        QVERIFY(albums.items.first().subtitle.startsWith(u"Album · "_s));
+    }
+
+    void homeKeepsWhatCameBeforeABrokenPage()
+    {
+        FakeYouTube fake;
+        fake.failHomeContinuation = true;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.home();
+        QTRY_VERIFY(future.isFinished());
+        QVERIFY(future.result());
+        QCOMPARE(future.result()->size(), 3 + 2);
+    }
+
+    void homeWithoutCharts()
+    {
+        FakeYouTube fake;
+        fake.failCharts = true;
+        RedirectingNetwork network(&fake);
+        YTMusicProvider provider(&network);
+        auto future = provider.home();
+        QTRY_VERIFY(future.isFinished());
+        QVERIFY(future.result());
+        QCOMPARE(future.result()->size(), 8);
+        QCOMPARE(future.result()->first().title, u"Happy New Year! 🎉"_s);
+    }
+
+    void homeWithoutShelves()
+    {
+        QVERIFY(!parseHomePage("not json"));
+        QVERIFY(parseHomePage("{}"));
+        QVERIFY(parseHomePage("{}")->shelves.isEmpty());
+        // A shelf of what we cannot show is left out.
+        const auto page = parseHomePage(R"({"contents": {"sectionListRenderer": {"contents": [
+            {"musicCarouselShelfRenderer": {"header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "X"}]}}},
+                                            "contents": [{"musicTwoRowItemRenderer": {"title": {"runs": [{"text": "?"}]}}}]}},
+            {"musicTastebuilderShelfRenderer": {}}]}}})");
+        QVERIFY(page);
+        QVERIFY(page->shelves.isEmpty());
     }
 
     void playlistFailsOnABrokenPage()

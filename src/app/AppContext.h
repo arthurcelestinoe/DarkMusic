@@ -9,6 +9,7 @@
 #include "PlaylistManager.h"
 #include "SearchModel.h"
 #include "BackupManager.h"
+#include "HomeModel.h"
 #include "Settings.h"
 #include "TrackListModel.h"
 #include "core/Library.h"
@@ -50,6 +51,7 @@ class AppContext : public QObject
     Q_PROPERTY(LyricsModel *lyrics READ lyrics CONSTANT)
     Q_PROPERTY(Settings *settings READ settings CONSTANT)
     Q_PROPERTY(BackupManager *backup READ backup CONSTANT)
+    Q_PROPERTY(HomeModel *home READ home CONSTANT)
     //! For Kirigami.AboutPage: KAboutData::applicationData().
     Q_PROPERTY(QVariant aboutData READ aboutData CONSTANT)
     Q_PROPERTY(bool currentIsFavorite READ currentIsFavorite NOTIFY currentIsFavoriteChanged)
@@ -78,6 +80,8 @@ public:
     Settings *settings() const { return m_settings; }
     void setBackup(BackupManager *backup) { m_backup = backup; }
     BackupManager *backup() const { return m_backup; }
+    void setHome(HomeModel *home) { m_home = home; }
+    HomeModel *home() const { return m_home; }
     static QVariant aboutData();
     static AppContext *create(QQmlEngine *, QJSEngine *);
 
@@ -173,6 +177,7 @@ private:
     TrackListModel *m_history;
     Settings *m_settings = nullptr;
     BackupManager *m_backup = nullptr;
+    HomeModel *m_home = nullptr;
     TrackListModel *m_mostPlayed;
     PlaylistManager *m_playlists;
     LyricsModel *m_lyrics;

@@ -29,6 +29,9 @@ public:
     //! One song as the service lists it now: for the links to its artists and
     //! album, which songs saved by older versions lack.
     virtual QFuture<Result<Track>> track(const QString &videoId) = 0;
+    //! What the service suggests on its home page, shelf by shelf: highlights,
+    //! new releases, charts. Never empty when it succeeds.
+    virtual QFuture<Result<QList<Shelf>>> home() = 0;
 
     //! The same cover at about `size` pixels, if the service can scale it.
     virtual QUrl coverAtSize(const QUrl &cover, int size) const

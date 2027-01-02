@@ -87,6 +87,10 @@ ColumnLayout {
             }
 
             TapHandler {
+                // A mouse's right button only. With Qt 6.12 on Android a touch
+                // reached this handler too, opening the menu on every tap; a
+                // touch opens it with a long press instead (onPressAndHold).
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 acceptedButtons: Qt.RightButton
                 onTapped: card.openMenu()
             }
