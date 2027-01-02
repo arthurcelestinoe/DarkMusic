@@ -44,6 +44,7 @@
 #include <QGuiApplication>
 using Application = QGuiApplication;
 #else
+#include "platform/MprisMediaControls.h"
 #include <QApplication>
 #include <QMessageBox>
 using Application = QApplication;
@@ -193,6 +194,13 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
     Platform::AndroidMediaControls mediaControls;
     MediaControlsBridge mediaControlsBridge(&context, &mediaControls, &network);
     QObject::connect(&context, &AppContext::backgroundRequested, &context, &Platform::moveToBackground);
+#else
+    Platform::MprisMediaControls mediaControls(QStringLiteral(DARKMUSIC_APP_ID));
+    mediaControls.offer();
+    MediaControlsBridge mediaControlsBridge(&context, &mediaControls, &network);
+    // Shell widgets show the words as well, so they are fetched for every song.
+    context.lyrics()->setKeepLoaded(true);
+    QObject::connect(&mediaControls, &Platform::MprisMediaControls::quitRequested, &app, &QCoreApplication::quit);
 #endif
 
     Platform::SystemTheme systemTheme;
@@ -205,13 +213,15 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
         return 1;
     }
 #ifndef Q_OS_ANDROID
-    QObject::connect(&instance, &SingleInstance::activationRequested, &engine, [&engine] {
+    const auto raise = [&engine] {
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
             window->show();
             window->raise();
             window->requestActivate();
         }
-    });
+    };
+    QObject::connect(&instance, &SingleInstance::activationRequested, &engine, raise);
+    QObject::connect(&mediaControls, &Platform::MprisMediaControls::raiseRequested, &engine, raise);
 #endif
 
     // Development aid: DARKMUSIC_SCREENSHOT=out.png saves the window once it has

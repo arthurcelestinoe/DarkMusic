@@ -208,9 +208,11 @@ src/playback/    Player: resolves a stream and plays it with QMediaPlayer.
                  and to nearEnd() to preload() the next track into a second
                  QMediaPlayer.
 src/platform/    OS integration: system colors (qt6ct/portal on Linux,
-                 Material You on Android), and AndroidMediaControls: the media
-                 notification and what keeps playback alive in the background
-                 (android/src/.../PlaybackService.java).
+                 Material You on Android), and the system's media controls:
+                 MPRIS on Linux (MprisMediaControls, with the lyrics in
+                 xesam:asText), and on Android the media notification and what
+                 keeps playback alive in the background
+                 (AndroidMediaControls, android/src/.../PlaybackService.java).
 src/app/         Composition root (main.cpp), QML models, AppContext (the
                  `App` QML singleton), QML pages.
 src/cli/         Command-line tool for the backend.

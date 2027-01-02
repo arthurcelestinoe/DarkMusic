@@ -57,6 +57,36 @@ void LyricsModel::setActive(bool active)
     load();
 }
 
+void LyricsModel::setKeepLoaded(bool keep)
+{
+    if (m_keepLoaded == keep) {
+        return;
+    }
+    m_keepLoaded = keep;
+    load();
+}
+
+QString LyricsModel::text() const
+{
+    if (m_status != Ready) {
+        return {};
+    }
+    if (!synced()) {
+        return m_lyrics.plain;
+    }
+    QStringList lines;
+    lines.reserve(m_lyrics.synced.size());
+    for (const LyricLine &line : m_lyrics.synced) {
+        const qint64 centis = line.timeMs / 10;
+        lines.append(QStringLiteral("[%1:%2.%3] %4")
+                         .arg(centis / 6000, 2, 10, QLatin1Char('0'))
+                         .arg(centis / 100 % 60, 2, 10, QLatin1Char('0'))
+                         .arg(centis % 100, 2, 10, QLatin1Char('0'))
+                         .arg(line.text));
+    }
+    return lines.join(u'\n');
+}
+
 void LyricsModel::retry()
 {
     m_videoId.clear();
@@ -77,7 +107,7 @@ void LyricsModel::load()
         show(track.videoId, found->instrumental ? Instrumental : found->isEmpty() ? Unavailable : Ready, *found);
         return;
     }
-    if (!m_active || !m_provider) {
+    if (!(m_active || m_keepLoaded) || !m_provider) {
         // Not shown: fetch when it is. Clear what belongs to another song.
         show({}, Idle, {});
         return;

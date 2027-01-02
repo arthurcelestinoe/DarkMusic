@@ -21,7 +21,8 @@ add_test(NAME storage_test COMMAND storage_test)
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Gui)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS ColorScheme Config CoreAddons)
 add_executable(platform_test platform_test.cpp)
-target_link_libraries(platform_test PRIVATE darkmusic_platform KF6::ColorScheme KF6::ConfigCore Qt6::Test)
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)
+target_link_libraries(platform_test PRIVATE darkmusic_platform KF6::ColorScheme KF6::ConfigCore Qt6::DBus Qt6::Test)
 add_test(NAME platform_test COMMAND platform_test)
 
 # The app is an executable, so its testable classes are compiled in again.

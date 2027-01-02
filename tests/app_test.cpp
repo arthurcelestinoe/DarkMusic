@@ -672,6 +672,8 @@ private Q_SLOTS:
         QCOMPARE(model.data(model.index(1), LyricsModel::TextRole).toString(), u"two"_s);
         QCOMPARE(model.data(model.index(1), LyricsModel::TimeRole).toLongLong(), 60'000);
         QCOMPARE(model.currentLine(), 0);
+        // For the system's media controls, as LRC.
+        QCOMPARE(model.text(), u"[00:00.00] one\n[01:00.00] two"_s);
 
         // Next song: the answer for it only, even if the old one comes late.
         player.play(::track(u"b"_s));
@@ -686,6 +688,7 @@ private Q_SLOTS:
         QCOMPARE(model.rowCount(), 2);
         QCOMPARE(model.data(model.index(1), LyricsModel::TimeRole).toLongLong(), -1);
         QCOMPARE(model.currentLine(), -1);
+        QCOMPARE(model.text(), u"la\nla la"_s);
 
         // Back to a song seen: no one asked.
         player.play(::track(u"a"_s));
@@ -705,6 +708,14 @@ private Q_SLOTS:
         model.retry();
         QCOMPARE(provider.asked.size(), 6);
         QCOMPARE(provider.asked.last().first, u"e"_s);
+        QVERIFY(model.text().isEmpty());
+
+        // Kept loaded for the media controls: asked though not shown.
+        model.setActive(false);
+        model.setKeepLoaded(true);
+        player.play(::track(u"f"_s));
+        QCOMPARE(provider.asked.size(), 7);
+        QCOMPARE(provider.asked.last().first, u"f"_s);
     }
 
     void reordersPlaylists()
@@ -935,9 +946,24 @@ private Q_SLOTS:
         TrackListModel list(&library);
         list.setTracks({track(u"a"_s), track(u"b"_s)});
 
+        QVERIFY(!controls.shown.canGoPrevious);
         app.play(&list, 0);
         QTRY_COMPARE(controls.shown.status, Status::Playing);
+        QCOMPARE(controls.shown.videoId, u"a"_s);
         QVERIFY(controls.shown.canGoNext);
+        QVERIFY(controls.shown.canGoPrevious);
+
+        // What the controls ask for, and what they show of it.
+        Q_EMIT controls.shuffleRequested(true);
+        QVERIFY(app.shuffled() && controls.shown.shuffled);
+        Q_EMIT controls.shuffleRequested(false);
+        Q_EMIT controls.repeatTrackRequested(true);
+        QVERIFY(app.repeatTrack() && controls.shown.repeatTrack);
+        Q_EMIT controls.repeatTrackRequested(false);
+        Q_EMIT controls.volumeRequested(0.5);
+        QTRY_COMPARE(controls.shown.volume, 0.5);
+        Q_EMIT controls.volumeRequested(3.0);
+        QTRY_COMPARE(controls.shown.volume, 1.0);
         QTRY_COMPARE(controls.shown.duration, 60'000);
 
         // Playing on is not worth an update; a jump is.

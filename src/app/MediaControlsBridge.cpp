@@ -4,10 +4,13 @@
 #include "MediaControlsBridge.h"
 
 #include "AppContext.h"
+#include "LyricsModel.h"
 #include "playback/Player.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+
+#include <algorithm>
 
 using namespace DarkMusic;
 
@@ -46,6 +49,9 @@ MediaControlsBridge::MediaControlsBridge(AppContext *app, MediaControls *control
     connect(player, &Player::durationChanged, this, &MediaControlsBridge::update);
     connect(player, &Player::positionChanged, this, &MediaControlsBridge::followPosition);
     connect(app, &AppContext::queueChanged, this, &MediaControlsBridge::update);
+    connect(app, &AppContext::repeatTrackChanged, this, &MediaControlsBridge::update);
+    connect(player, &Player::volumeChanged, this, &MediaControlsBridge::update);
+    connect(app->lyrics(), &LyricsModel::statusChanged, this, &MediaControlsBridge::update);
 
     connect(controls, &MediaControls::playRequested, this, [this, player] {
         if (player->state() == Player::State::Loading) {
@@ -59,12 +65,19 @@ MediaControlsBridge::MediaControlsBridge(AppContext *app, MediaControls *control
     connect(controls, &MediaControls::previousRequested, app, &AppContext::previous);
     connect(controls, &MediaControls::seekRequested, player, &Player::seek);
     connect(controls, &MediaControls::stopRequested, player, &Player::stop);
+    connect(controls, &MediaControls::volumeRequested, player, [player](double volume) {
+        player->setVolume(float(std::clamp(volume, 0.0, 1.0)));
+    });
+    connect(controls, &MediaControls::shuffleRequested, app, &AppContext::setShuffled);
+    connect(controls, &MediaControls::repeatTrackRequested, app, &AppContext::setRepeatTrack);
 }
 
 void MediaControlsBridge::update()
 {
     const Player *player = m_app->player();
+    const bool playing = !player->currentTrack().videoId.isEmpty();
     m_shown = {
+        .videoId = player->currentTrack().videoId,
         .title = player->title(),
         .artist = player->artist(),
         .album = player->currentTrack().album,
@@ -72,6 +85,12 @@ void MediaControlsBridge::update()
         .position = player->position(),
         .duration = player->duration(),
         .canGoNext = m_app->hasNext(),
+        // Previous goes back to the start of the song, if nothing else.
+        .canGoPrevious = playing,
+        .lyrics = m_app->lyrics()->text(),
+        .volume = player->volume(),
+        .shuffled = m_app->shuffled(),
+        .repeatTrack = m_app->repeatTrack(),
     };
     m_shownAt.start();
     m_controls->update(m_shown);

@@ -56,6 +56,12 @@ public:
 
     Q_INVOKABLE void retry();
 
+    //! Fetches for every song, shown or not: for the system's media controls,
+    //! which show them too.
+    void setKeepLoaded(bool keep);
+    //! The current song's words, in LRC if synced; empty if none (yet).
+    QString text() const;
+
 Q_SIGNALS:
     void activeChanged();
     void statusChanged();
@@ -69,6 +75,7 @@ private:
     DarkMusic::LyricsProvider *m_provider;
     DarkMusic::Player *m_player;
     bool m_active = false;
+    bool m_keepLoaded = false;
     Status m_status = Idle;
     QString m_videoId; //!< the song shown (or being fetched)
     DarkMusic::Lyrics m_lyrics;
